@@ -50,7 +50,7 @@ watch(theme, t => { document.documentElement.dataset.theme = t }, { immediate: t
 const accent = computed(() => s.settings?.Accent ?? 'blue')
 watch(accent, a => { document.documentElement.dataset.accent = a }, { immediate: true })
 // Swatch colours match each preset's dark-mode button colour in style.css.
-const accents = [['blue', '藍色', '#2868da'], ['pink', 'B 站粉', '#d6336c'], ['green', '綠色', '#187a4c'], ['purple', '紫色', '#7048e8'], ['orange', '橘色', '#c2410c'], ['teal', '青色', '#0f7c80']] as const
+const accents = [['blue', '藍色', '#0078d4'], ['pink', 'B 站粉', '#c82b62'], ['green', '綠色', '#187a4c'], ['purple', '紫色', '#6e48e5'], ['orange', '橘色', '#bf420c'], ['teal', '青色', '#0f7c80']] as const
 
 function variantOf(item: CacheItem): number | null {
   return s.choices[item.id] ?? item.autoVariant ?? null
@@ -430,246 +430,344 @@ onMounted(async () => {
 
 <template>
   <div class="app" @keydown="onKey">
-    <header class="chrome">
-      <span class="logo" aria-hidden="true">B</span>
-      <span class="brand">BiliCacheExporter</span>
-      <span class="spacer"></span>
-      <button class="quiet icon" :aria-label="theme === 'dark' ? '切換淺色模式' : '切換深色模式'" :disabled="!s.settings || blocked" @click="setTheme(theme === 'dark')">
-        <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
-        <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
-      </button>
-      <button class="quiet icon" :aria-pressed="s.page === 'settings'" @click="s.page = s.page === 'settings' ? 'main' : 'settings'; checkTools()">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
-        {{ s.page === 'settings' ? '返回影片' : '設定' }}
-      </button>
-    </header>
-
-    <main class="content">
-      <div v-if="s.storageError" class="notice error" role="alert">{{ s.storageError }}。請將整個程式資料夾移到可寫的位置後再開啟。</div>
-      <div v-if="s.settingsError" class="notice error" role="alert">
-        {{ s.settingsError }}
-        <button @click="resetSettings">備份並重設</button>
-      </div>
-      <div v-if="s.recoverable && !busy" class="notice" role="status">
-        找到 {{ s.recoverable }} 個先前未完成作業的暫存資料。只會清理可確認屬於本程式且未使用中的暫存，不會刪除已匯出影片。
-        <button @click="recover">清理</button> <button class="quiet" @click="s.recoverable = 0">稍後</button>
-      </div>
-      <div v-if="s.error" class="notice error" role="alert">{{ s.error }}</div>
-      <div v-else-if="s.notice" class="notice" role="status">{{ s.notice }}</div>
-
-      <section v-if="s.page === 'settings'" aria-labelledby="settings-title">
-        <div class="heading">
-          <div><h2 id="settings-title">設定</h2><p class="muted">外觀、工具與匯出位置</p></div>
-        </div>
-        <div class="settings-grid">
-          <div class="panel">
-            <h3>外觀</h3>
-            <label class="setting"><span>淺色模式</span><input type="checkbox" :checked="theme === 'light'" :disabled="blocked" @change="setTheme(($event.target as HTMLInputElement).checked)" /></label>
-            <div class="setting">
-              <span id="accent-label">主色</span>
-              <span class="swatches" role="radiogroup" aria-labelledby="accent-label">
-                <button v-for="a in accents" :key="a[0]" class="swatch" role="radio" :aria-checked="accent === a[0]" :aria-label="a[1]" :title="a[1]" :style="{ background: a[2] }" :disabled="blocked" @click="setAccent(a[0])"></button>
-              </span>
+    <div class="shell">
+      <aside class="rail" aria-label="控制與導覽">
+        <div class="rail-top">
+          <div class="brand-bar">
+            <span class="logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M10 9.5l5 2.5-5 2.5z" fill="currentColor" stroke="none" /></svg>
+            </span>
+            <div class="brand-text">
+              <h1 class="brand-title">Bili 快取匯出</h1>
+              <span class="brand-sub">BiliCacheExporter</span>
             </div>
           </div>
-          <div class="panel">
-            <h3>連線方式</h3>
-            <p class="muted">按「連線」才檢查手機，成功後自動掃描。重新掃描與匯出前會再次確認裝置。</p>
-            <small>待機時不輪巡裝置。</small>
-          </div>
-          <form class="panel full" @submit.prevent="saveDraft">
-            <h3>必要工具與位置</h3>
-            <label v-for="f in ([['adb', 'ADB（adb.exe）', false], ['ffmpeg', 'FFmpeg（ffmpeg.exe）', false], ['ffprobe', 'FFprobe（ffprobe.exe）', false], ['output', '輸出資料夾', true], ['temp', '暫存資料夾（留空：輸出資料夾下的 .bili-temp）', true]] as const)" :key="f[0]" class="path">
-              <small>{{ f[1] }}</small>
-              <span class="path-row">
-                <input v-model="draft[f[0]]" :aria-label="f[1]" :disabled="busy || blocked" spellcheck="false" />
-                <button type="button" :disabled="busy || blocked" @click="browse(f[0], f[2])">瀏覽</button>
-              </span>
-              <small v-if="s.tools.find(t => t.kind.toLowerCase() === f[0])" :class="s.tools.find(t => t.kind.toLowerCase() === f[0])!.ok ? 'good' : 'warning'">
-                {{ s.tools.find(t => t.kind.toLowerCase() === f[0])!.message }}
-              </small>
-            </label>
-            <div class="setting">
-              <small>工具只在你按下載時取得，不會在啟動時自動更新。相對路徑以程式資料夾為準。沒有設定檔時，會先從程式資料夾、再從 PATH 自動帶入。</small>
-              <span class="actions">
-                <button type="button" :disabled="busy || blocked" @click="openTools([])">下載並設定工具</button>
-                <button type="button" :disabled="busy || blocked" @click="checkTools">檢查工具</button>
-                <button type="submit" class="primary" :disabled="busy || blocked">儲存設定</button>
-              </span>
-            </div>
-          </form>
-          <div class="panel full">
-            <h3>日誌</h3>
-            <div class="setting">
-              <span class="muted">記錄存放在程式旁的 log 資料夾，不會自動上傳；裝置序號、網址參數與個人路徑會遮蔽。</span>
-              <button :disabled="!s.logPath" @click="openFolder('log')">開啟日誌資料夾</button>
-            </div>
-          </div>
-          <div class="panel full">
-            <h3>匯出</h3>
-            <label class="setting">
-              <span>匯出後完整驗證影音
-                <span class="hint" tabindex="0" @click.prevent>?<span id="full-decode-tip" class="tip" role="tooltip">把匯出的 MP4 從頭到尾完整解碼一次，確認每個影音封包都讀得出來，可抓出傳輸中斷或快取本身損壞的檔案。代價是匯出明顯變慢，影片越長越久。關閉時仍會檢查串流格式與加密，只是不逐格解碼。</span></span>
-              </span>
-              <input type="checkbox" aria-describedby="full-decode-tip" :checked="!!s.settings?.FullDecode" :disabled="busy || blocked" @change="setFullDecode(($event.target as HTMLInputElement).checked)" />
-            </label>
-          </div>
-          <div class="panel full">
-            <h3>更新</h3>
-            <label class="setting"><span>啟動時檢查更新</span><input type="checkbox" :checked="s.settings?.CheckUpdates ?? true" :disabled="blocked" @change="setCheckUpdates(($event.target as HTMLInputElement).checked)" /></label>
-            <div class="setting">
-              <span>目前版本 {{ s.version.split('+')[0] }}<span v-if="s.updateResult" class="muted" role="status"> · {{ s.updateResult }}</span></span>
-              <span class="actions">
-                <button @click="openUrl('project')">GitHub 專案頁面</button>
-                <button :disabled="s.checking" @click="checkUpdate">{{ s.checking ? '檢查中…' : '立即檢查' }}</button>
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
 
-      <section v-else aria-label="影片匯出">
-        <div class="device">
-          <svg class="device-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M11 18h2" /></svg>
-          <div>
-            <div class="title">{{ s.serial ? (s.devices.find(d => d.serial === s.serial)?.detail.match(/model:(\S+)/)?.[1] ?? 'Android 裝置') : '連接你的 Android 裝置' }}</div>
-            <div :class="s.serial ? 'good small' : 'meta'">{{ s.serial ? '已連線 · USB' : '啟用 USB 偵錯並解鎖手機後，按下連線' }}</div>
-          </div>
-          <span class="spacer"></span>
-          <select v-if="s.devices.length > 1" v-model="s.chosenSerial" aria-label="選擇裝置" :disabled="busy">
-            <option value="" disabled>選擇裝置…</option>
-            <option v-for="d in s.devices" :key="d.serial" :value="d.serial">{{ (d.detail.match(/model:(\S+)/)?.[1] ?? d.serial) + ' · ' + ({ device: '可用', unauthorized: '未授權', offline: '離線' }[d.state] ?? d.state) }}</option>
-          </select>
-          <button class="primary-outline" :disabled="busy || blocked || (s.devices.length > 1 && !s.chosenSerial)" @click="connect">{{ s.phase === 'connect' ? '連線中…' : s.serial ? '重新連線' : '連線' }}</button>
-        </div>
-
-        <template v-if="s.items.length">
-          <div class="toolbar">
-            <label><input type="checkbox" :checked="allSelected" :disabled="busy || !exportableItems.length" @change="toggleAll(($event.target as HTMLInputElement).checked)" />全選可匯出項目</label>
-            <label><input type="checkbox" aria-label="全選彈幕" :checked="allDanmaku" :indeterminate="someDanmaku" :disabled="busy || !danmakuItems.length" @change="toggleAllDanmaku(($event.target as HTMLInputElement).checked)" />全選彈幕</label>
-            <span class="muted">{{ s.items.length }} 個項目 · 已選 {{ selectedItems.length }} 部<template v-if="selectedItems.length"> · {{ mb(selectedBytes) }}</template> · 已選 {{ selectedDanmaku }} 部影片的彈幕</span>
-            <span class="spacer"></span>
-            <button class="quiet" :disabled="busy || !s.serial" @click="rescan">重新掃描</button>
-          </div>
-          <ul class="rows" aria-label="快取影片">
-            <li v-for="item in s.items" :key="item.id" class="row" :class="{ selected: s.selected.has(item.id), invalid: !!item.issue }">
-              <input type="checkbox" :aria-label="'選取 ' + item.title" :checked="s.selected.has(item.id)" :disabled="busy || !exportable(item)" @change="toggle(item, ($event.target as HTMLInputElement).checked)" />
-              <img v-if="item.cover" class="thumb" :src="item.cover" alt="" />
-              <span v-else class="thumb" aria-hidden="true">無封面</span>
-              <div class="info">
-                <div class="title">{{ item.title }}</div>
-                <div class="meta">
-                  <select v-if="item.variants.length > 1 && !item.issue" :aria-label="'畫質：' + item.title" :value="s.choices[item.id] ?? item.autoVariant ?? ''" :disabled="busy" @change="choose(item, ($event.target as HTMLSelectElement).value)">
-                    <option value="" disabled>選擇畫質（{{ item.variants.length }} 個版本）</option>
-                    <option v-for="(v, i) in item.variants" :key="i" :value="i" :disabled="!!v.issue">{{ v.quality.split('（')[0] }} · {{ v.label }} · {{ mb(v.videoSize + v.audioSize) }}{{ v.issue ? ' · 不可用：' + v.issue : '' }}</option>
-                  </select>
-                  <span v-else>{{ item.quality || '畫質未知' }}</span>
-                  <span v-if="reason(item)" class="warning"> · {{ reason(item) }}</span>
-                  <span v-if="!item.hasCover && !item.issue" class="muted"> · 快取沒有封面</span>
-                </div>
-                <div v-if="item.exported" class="meta accent exported">輸出資料夾已有同名影片，可能匯出過</div>
-                <label v-if="item.danmaku > 0" class="danmaku-option"><input v-model="s.danmaku[item.id]" type="checkbox" :aria-label="'匯出彈幕：' + item.title" :disabled="busy" /> 匯出彈幕 <span class="muted">· {{ item.danmaku.toLocaleString() }} 則</span></label>
-                <div v-if="s.results[item.id]" class="meta" :class="s.results[item.id].outcome === 'success' ? 'good' : 'warning'">{{ outcomeLabel[s.results[item.id].outcome] }}{{ resultDetail(s.results[item.id]) }}</div>
-                <div v-else-if="s.progress && s.progress.id === item.id" class="meta accent">{{ s.progress.stage }}</div>
-                <details v-if="item.inventory.length || item.variants.length > 1">
-                  <summary>快取詳情</summary>
-                  <div class="inventory">
-                    <div v-if="item.source">來源：{{ item.source }}</div>
-                    <div v-for="(v, i) in item.variants" :key="'v' + i">{{ v.quality }} · {{ mb(v.videoSize + v.audioSize) }}{{ v.issue ? ' · 不可用：' + v.issue : '' }}</div>
-                    <div v-for="f in item.inventory" :key="f.path">{{ f.path }} · {{ f.size === null ? '大小未知' : f.size.toLocaleString() + ' bytes' }}{{ f.error ? ' · ' + f.error : '' }}</div>
+          <template v-if="s.page === 'main'">
+            <div class="rail-section">
+              <div class="rail-label">裝置連線</div>
+              <div class="device">
+                <div class="device-head">
+                  <span class="device-badge" aria-hidden="true">
+                    <svg class="device-icon" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M11 18h2" /></svg>
+                  </span>
+                  <div class="device-meta">
+                    <div class="title">{{ s.serial ? (s.devices.find(d => d.serial === s.serial)?.detail.match(/model:(\S+)/)?.[1] ?? 'Android 裝置') : '連接 Android 裝置' }}</div>
+                    <div class="device-status" :class="s.serial ? 'good' : 'muted'">
+                      <span class="status-dot" :class="{ online: !!s.serial }" aria-hidden="true"></span>
+                      <span>{{ s.serial ? '已連線 · USB' : '啟用 USB 偵錯並解鎖手機' }}</span>
+                    </div>
                   </div>
-                </details>
+                </div>
+                <select v-if="s.devices.length > 1" v-model="s.chosenSerial" class="rail-select" aria-label="選擇裝置" :disabled="busy">
+                  <option value="" disabled>選擇裝置…</option>
+                  <option v-for="d in s.devices" :key="d.serial" :value="d.serial">{{ (d.detail.match(/model:(\S+)/)?.[1] ?? d.serial) + ' · ' + ({ device: '可用', unauthorized: '未授權', offline: '離線' }[d.state] ?? d.state) }}</option>
+                </select>
+                <button class="rail-btn primary-outline" :disabled="busy || blocked || (s.devices.length > 1 && !s.chosenSerial)" @click="connect">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" /></svg>
+                  {{ s.phase === 'connect' ? '連線中…' : s.serial ? '重新連線' : '連線' }}
+                </button>
               </div>
-              <span class="size">{{ item.issue ? '無法匯出' : sizeOf(item) === null ? '待選畫質' : mb(sizeOf(item)!) }}</span>
-            </li>
-          </ul>
-        </template>
-        <div v-else class="rows empty" aria-live="polite">
-          <h3>{{ scanning ? (s.stage || '正在處理…') : s.serial ? '這部手機沒有 Bilibili 快取影片' : '準備好，把影片帶回電腦' }}</h3>
-          <p class="muted">{{ scanning ? '正在檢查影片資訊與可匯出狀態' : s.serial ? '可在手機下載影片後按「重新掃描」。' : '連接手機並按下「連線」，成功後會自動掃描影片。' }}</p>
-          <button v-if="scanning" @click="api.cancel()">取消</button>
-          <button v-else-if="s.serial" :disabled="busy || blocked" @click="rescan">重新掃描</button>
-        </div>
-        <p v-if="s.items.length && scanning" class="muted small" aria-live="polite">{{ s.stage }} 已找到 {{ s.items.length }} 個項目… <button class="quiet" @click="api.cancel()">取消</button></p>
+            </div>
 
-        <div class="output">
-          <label class="path">
-            <small>輸出資料夾</small>
-            <input v-model="draft.output" aria-label="輸出資料夾" :disabled="busy || blocked" spellcheck="false" @change="saveOutput" />
-          </label>
-          <button :disabled="busy || blocked" @click="browse('output', true, true)">瀏覽</button>
-          <button class="primary" :disabled="!canExport" @click="exportSelected">匯出所選{{ selectedItems.length ? `（${selectedItems.length}）` : '' }}</button>
+            <div class="rail-section output">
+              <label class="path">
+                <span class="rail-label">輸出資料夾</span>
+                <span class="path-row">
+                  <input v-model="draft.output" aria-label="輸出資料夾" :disabled="busy || blocked" spellcheck="false" @change="saveOutput" />
+                  <button type="button" class="browse-btn" :disabled="busy || blocked" @click="browse('output', true, true)">瀏覽</button>
+                </span>
+              </label>
+              <div class="rail-summary">
+                <span>已選 {{ selectedItems.length }} 部<template v-if="selectedItems.length"> · {{ mb(selectedBytes) }}</template></span>
+                <span v-if="selectedDanmaku" class="accent">彈幕 {{ selectedDanmaku }} 部</span>
+              </div>
+              <button class="primary rail-cta" :disabled="!canExport" @click="exportSelected">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M5 21h14" /></svg>
+                匯出所選{{ selectedItems.length ? `（${selectedItems.length}）` : '' }}
+              </button>
+            </div>
+          </template>
         </div>
 
-        <div v-if="s.phase === 'export'" class="progress-box" aria-live="polite">
-          <div class="progress-caption">
-            <span>{{ overall || s.stage || '準備匯出…' }}</span>
-            <button class="quiet" @click="api.cancel()">取消</button>
+        <div class="rail-bottom">
+          <div class="rail-nav">
+            <button class="nav-btn" :aria-label="theme === 'dark' ? '切換淺色模式' : '切換深色模式'" :disabled="!s.settings || blocked" @click="setTheme(theme === 'dark')">
+              <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
+              <span>{{ theme === 'dark' ? '淺色模式' : '深色模式' }}</span>
+            </button>
+            <button class="nav-btn" :class="{ active: s.page === 'settings' }" :aria-pressed="s.page === 'settings'" @click="s.page = s.page === 'settings' ? 'main' : 'settings'; checkTools()">
+              <svg v-if="s.page === 'settings'" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5" /><path d="M12 19l-7-7 7-7" /></svg>
+              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
+              {{ s.page === 'settings' ? '返回影片' : '設定' }}
+            </button>
           </div>
-          <progress aria-label="整體進度（以項目數計）" :max="s.progress?.total ?? 1" :value="s.progress?.completed ?? 0"></progress>
-          <small>{{ s.progress?.stage }}<template v-if="s.progress?.fraction != null"> · {{ Math.round(s.progress.fraction * 100) }}%</template></small>
-          <progress v-if="s.progress?.fraction != null" aria-label="目前階段進度" max="1" :value="s.progress.fraction"></progress>
-          <progress v-else aria-label="目前階段進行中（無法量測百分比）"></progress>
-        </div>
-        <div v-else-if="s.summary" class="progress-box" aria-live="polite">
-          <div :class="s.summary.successful === s.summary.total ? 'good' : 'warning'">
-            {{ s.summary.successful === s.summary.total ? `匯出完成 · ${s.summary.total} 部影片` : `匯出結束 · ${s.summary.successful} 完成、${s.summary.partial} 部分完成、${s.summary.failed} 失敗、${s.summary.cancelled + s.summary.notStarted} 取消／未開始` }}
+          <div class="footer">
+            <span class="status-dot" :class="{ online: !!s.serial }" aria-hidden="true"></span>
+            <span>{{ s.serial ? '裝置已連線' : '尚未連線' }} · {{ { idle: '待命', connect: '連線中', scan: '掃描中', export: '匯出中', download: '下載工具中', recover: '清理暫存中', update: '更新中' }[s.phase] }}</span>
           </div>
-          <span class="actions">
-            <button class="quiet" @click="openFolder('output')">開啟輸出資料夾</button>
-            <button v-if="retryable.length" :disabled="busy || blocked || !s.serial" @click="retry">重試未完成項目（{{ retryable.length }}）</button>
-          </span>
         </div>
-      </section>
+      </aside>
 
-      <div class="footer">
-        <span>{{ s.serial ? '裝置已連線' : '尚未連線' }} · {{ { idle: '待命', connect: '連線中', scan: '掃描中', export: '匯出中', download: '下載工具中', recover: '清理暫存中', update: '更新中' }[s.phase] }}</span>
-        <span class="spacer"></span>
-        <button class="quiet" :aria-expanded="s.showLogs" @click="s.showLogs = !s.showLogs">{{ s.showLogs ? '收合' : '查看' }}詳細記錄</button>
-      </div>
-      <pre v-if="s.showLogs" class="logs" tabindex="0" aria-label="詳細記錄">{{ s.logs.join('\n') || '尚無記錄' }}</pre>
+      <main class="pane">
+        <div v-if="s.storageError || s.settingsError || (s.recoverable && !busy) || s.error || s.notice" class="notices">
+          <div v-if="s.storageError" class="notice error" role="alert">{{ s.storageError }}。請將整個程式資料夾移到可寫的位置後再開啟。</div>
+          <div v-if="s.settingsError" class="notice error" role="alert">
+            <span>{{ s.settingsError }}</span>
+            <button @click="resetSettings">備份並重設</button>
+          </div>
+          <div v-if="s.recoverable && !busy" class="notice" role="status">
+            <span>找到 {{ s.recoverable }} 個先前未完成作業的暫存資料。只會清理可確認屬於本程式且未使用中的暫存，不會刪除已匯出影片。</span>
+            <span class="actions">
+              <button @click="recover">清理</button>
+              <button class="quiet" @click="s.recoverable = 0">稍後</button>
+            </span>
+          </div>
+          <div v-if="s.error" class="notice error" role="alert">{{ s.error }}</div>
+          <div v-else-if="s.notice" class="notice" role="status">{{ s.notice }}</div>
+        </div>
 
-      <div v-if="s.toolDialog" class="scrim">
-        <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="tools-title">
-          <h3 id="tools-title">{{ s.phase === 'download' ? '正在準備必要工具' : '下載並設定必要工具' }}</h3>
-          <p class="muted">工具會下載到程式旁的 tools 資料夾，核對 SHA-256 與可執行性後才啟用。也可以改為指定已有的工具。</p>
-          <div v-for="p in dialogPackages" :key="p.name" class="tools-row">
-            <div>
-              <div>{{ p.title }} {{ p.version }}</div>
-              <div class="meta">來源：{{ p.publisher }} · 下載 {{ mb(p.size) }}</div>
-              <div class="meta">{{ p.license }}</div>
+        <section v-if="s.page === 'settings'" class="pane-scroll settings-view" aria-labelledby="settings-title">
+          <div class="settings-inner">
+            <div class="heading">
+              <div>
+                <h2 id="settings-title">設定</h2>
+                <p class="muted">外觀、工具與匯出位置</p>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h3 class="group-title">外觀</h3>
+              <div class="group-card">
+                <label class="setting setting-row">
+                  <span>淺色模式</span>
+                  <input class="switch" type="checkbox" :checked="theme === 'light'" :disabled="blocked" @change="setTheme(($event.target as HTMLInputElement).checked)" />
+                </label>
+                <div class="setting setting-row">
+                  <span id="accent-label">主色</span>
+                  <span class="swatches" role="radiogroup" aria-labelledby="accent-label">
+                    <button v-for="a in accents" :key="a[0]" class="swatch" role="radio" :aria-checked="accent === a[0]" :aria-label="a[1]" :title="a[1]" :style="{ background: a[2] }" :disabled="blocked" @click="setAccent(a[0])"></button>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <form class="settings-group" @submit.prevent="saveDraft">
+              <h3 class="group-title">必要工具與位置</h3>
+              <div class="group-card">
+                <label v-for="f in ([['adb', 'ADB（adb.exe）', false], ['ffmpeg', 'FFmpeg（ffmpeg.exe）', false], ['ffprobe', 'FFprobe（ffprobe.exe）', false], ['output', '輸出資料夾', true], ['temp', '暫存資料夾（留空：輸出資料夾下的 .bili-temp）', true]] as const)" :key="f[0]" class="path setting-row path-setting">
+                  <span class="path-label-row">
+                    <span class="path-name">{{ f[1] }}</span>
+                    <small v-if="s.tools.find(t => t.kind.toLowerCase() === f[0])" :class="s.tools.find(t => t.kind.toLowerCase() === f[0])!.ok ? 'good' : 'warning'">
+                      {{ s.tools.find(t => t.kind.toLowerCase() === f[0])!.message }}
+                    </small>
+                  </span>
+                  <span class="path-row">
+                    <input v-model="draft[f[0]]" :aria-label="f[1]" :disabled="busy || blocked" spellcheck="false" />
+                    <button type="button" :disabled="busy || blocked" @click="browse(f[0], f[2])">瀏覽</button>
+                  </span>
+                </label>
+                <div class="setting setting-row form-footer">
+                  <small>工具只在你按下載時取得，不會在啟動時自動更新。相對路徑以程式資料夾為準。沒有設定檔時，會先從程式資料夾、再從 PATH 自動帶入。</small>
+                  <span class="actions">
+                    <button type="button" :disabled="busy || blocked" @click="openTools([])">下載並設定工具</button>
+                    <button type="button" :disabled="busy || blocked" @click="checkTools">檢查工具</button>
+                    <button type="submit" class="primary" :disabled="busy || blocked">儲存設定</button>
+                  </span>
+                </div>
+              </div>
+            </form>
+
+            <div class="settings-group">
+              <h3 class="group-title">匯出、連線與日誌</h3>
+              <div class="group-card">
+                <label class="setting setting-row">
+                  <span>匯出後完整驗證影音
+                    <span class="hint" tabindex="0" @click.prevent>?<span id="full-decode-tip" class="tip" role="tooltip">把匯出的 MP4 從頭到尾完整解碼一次，確認每個影音封包都讀得出來，可抓出傳輸中斷或快取本身損壞的檔案。代價是匯出明顯變慢，影片越長越久。關閉時仍會檢查串流格式與加密，只是不逐格解碼。</span></span>
+                  </span>
+                  <input class="switch" type="checkbox" aria-describedby="full-decode-tip" :checked="!!s.settings?.FullDecode" :disabled="busy || blocked" @change="setFullDecode(($event.target as HTMLInputElement).checked)" />
+                </label>
+                <div class="setting setting-row">
+                  <div class="setting-desc">
+                    <div>日誌</div>
+                    <small>記錄存放在程式旁的 log 資料夾，不會自動上傳；裝置序號、網址參數與個人路徑會遮蔽。</small>
+                  </div>
+                  <button :disabled="!s.logPath" @click="openFolder('log')">開啟日誌資料夾</button>
+                </div>
+                <div class="setting setting-row">
+                  <div class="setting-desc">
+                    <div>連線方式</div>
+                    <small>按「連線」才檢查手機，成功後自動掃描。重新掃描與匯出前會再次確認裝置。待機時不輪巡裝置。</small>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <h3 class="group-title">更新</h3>
+              <div class="group-card">
+                <label class="setting setting-row">
+                  <span>啟動時檢查更新</span>
+                  <input class="switch" type="checkbox" :checked="s.settings?.CheckUpdates ?? true" :disabled="blocked" @change="setCheckUpdates(($event.target as HTMLInputElement).checked)" />
+                </label>
+                <div class="setting setting-row">
+                  <span>目前版本 {{ s.version.split('+')[0] }}<span v-if="s.updateResult" class="muted" role="status"> · {{ s.updateResult }}</span></span>
+                  <span class="actions">
+                    <button @click="openUrl('project')">GitHub 專案頁面</button>
+                    <button :disabled="s.checking" @click="checkUpdate">{{ s.checking ? '檢查中…' : '立即檢查' }}</button>
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
-          <template v-if="s.download && s.phase === 'download'">
-            <progress aria-label="工具下載進度" :max="s.download.total" :value="s.download.bytes"></progress>
-            <small>{{ s.download.name }} · {{ s.download.stage }} · {{ mb(s.download.bytes) }} / {{ mb(s.download.total) }}</small>
-          </template>
-          <p v-if="s.downloadError" class="warning" role="alert">{{ s.downloadError }}</p>
-          <div class="actions end">
-            <button @click="closeDialog">{{ s.phase === 'download' ? '取消下載' : '稍後' }}</button>
-            <button v-if="s.phase !== 'download'" @click="manualTools">指定已有工具</button>
-            <button v-if="s.phase !== 'download'" class="primary" @click="download">{{ s.downloadError ? '重試下載' : '下載並設定' }}</button>
+        </section>
+
+        <section v-else class="main-view" aria-label="影片匯出">
+          <div class="pane-header">
+            <div v-if="s.items.length" class="toolbar">
+              <label><input type="checkbox" :checked="allSelected" :disabled="busy || !exportableItems.length" @change="toggleAll(($event.target as HTMLInputElement).checked)" />全選可匯出項目</label>
+              <label><input type="checkbox" aria-label="全選彈幕" :checked="allDanmaku" :indeterminate="someDanmaku" :disabled="busy || !danmakuItems.length" @change="toggleAllDanmaku(($event.target as HTMLInputElement).checked)" />全選彈幕</label>
+              <span class="muted toolbar-summary">{{ s.items.length }} 個項目 · 已選 {{ selectedItems.length }} 部<template v-if="selectedItems.length"> · {{ mb(selectedBytes) }}</template> · 已選 {{ selectedDanmaku }} 部影片的彈幕</span>
+              <span class="spacer"></span>
+              <button class="toolbar-btn" :disabled="busy || !s.serial" @click="rescan">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" /></svg>
+                重新掃描
+              </button>
+            </div>
+            <div v-else class="toolbar toolbar-empty">
+              <span class="toolbar-title">快取影片佇列</span>
+            </div>
+          </div>
+
+          <div v-if="s.phase === 'export'" class="progress-dock">
+            <div class="progress-box" aria-live="polite">
+              <div class="progress-caption">
+                <span>{{ overall || s.stage || '準備匯出…' }}</span>
+                <button class="quiet" @click="api.cancel()">取消</button>
+              </div>
+              <progress aria-label="整體進度（以項目數計）" :max="s.progress?.total ?? 1" :value="s.progress?.completed ?? 0"></progress>
+              <small>{{ s.progress?.stage }}<template v-if="s.progress?.fraction != null"> · {{ Math.round(s.progress.fraction * 100) }}%</template></small>
+              <progress v-if="s.progress?.fraction != null" aria-label="目前階段進度" max="1" :value="s.progress.fraction"></progress>
+              <progress v-else aria-label="目前階段進行中（無法量測百分比）"></progress>
+            </div>
+          </div>
+          <div v-else-if="s.summary" class="progress-dock">
+            <div class="progress-box" aria-live="polite">
+              <div class="progress-caption">
+                <span :class="s.summary.successful === s.summary.total ? 'good' : 'warning'">
+                  {{ s.summary.successful === s.summary.total ? `匯出完成 · ${s.summary.total} 部影片` : `匯出結束 · ${s.summary.successful} 完成、${s.summary.partial} 部分完成、${s.summary.failed} 失敗、${s.summary.cancelled + s.summary.notStarted} 取消／未開始` }}
+                </span>
+                <span class="actions">
+                  <button class="quiet" @click="openFolder('output')">開啟輸出資料夾</button>
+                  <button v-if="retryable.length" :disabled="busy || blocked || !s.serial" @click="retry">重試未完成項目（{{ retryable.length }}）</button>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pane-scroll queue-scroll">
+
+            <ul v-if="s.items.length" class="rows" aria-label="快取影片">
+              <li v-for="item in s.items" :key="item.id" class="row" :class="{ selected: s.selected.has(item.id), invalid: !!item.issue }">
+                <input type="checkbox" :aria-label="'選取 ' + item.title" :checked="s.selected.has(item.id)" :disabled="busy || !exportable(item)" @change="toggle(item, ($event.target as HTMLInputElement).checked)" />
+                <img v-if="item.cover" class="thumb" :src="item.cover" alt="" />
+                <span v-else class="thumb" aria-hidden="true">無封面</span>
+                <div class="info">
+                  <div class="row-head">
+                    <div class="title">{{ item.title }}</div>
+                    <span class="size">{{ item.issue ? '無法匯出' : sizeOf(item) === null ? '待選畫質' : mb(sizeOf(item)!) }}</span>
+                  </div>
+                  <div class="meta">
+                    <select v-if="item.variants.length > 1 && !item.issue" :aria-label="'畫質：' + item.title" :value="s.choices[item.id] ?? item.autoVariant ?? ''" :disabled="busy" @change="choose(item, ($event.target as HTMLSelectElement).value)">
+                      <option value="" disabled>選擇畫質（{{ item.variants.length }} 個版本）</option>
+                      <option v-for="(v, i) in item.variants" :key="i" :value="i" :disabled="!!v.issue">{{ v.quality.split('（')[0] }} · {{ v.label }} · {{ mb(v.videoSize + v.audioSize) }}{{ v.issue ? ' · 不可用：' + v.issue : '' }}</option>
+                    </select>
+                    <span v-else>{{ item.quality || '畫質未知' }}</span>
+                    <span v-if="reason(item)" class="warning"> · {{ reason(item) }}</span>
+                    <span v-if="!item.hasCover && !item.issue" class="muted"> · 快取沒有封面</span>
+                  </div>
+                  <div v-if="item.exported" class="meta accent exported">輸出資料夾已有同名影片，可能匯出過</div>
+                  <div v-if="s.results[item.id]" class="meta" :class="s.results[item.id].outcome === 'success' ? 'good' : 'warning'">{{ outcomeLabel[s.results[item.id].outcome] }}{{ resultDetail(s.results[item.id]) }}</div>
+                  <div v-else-if="s.progress && s.progress.id === item.id" class="meta accent">{{ s.progress.stage }}</div>
+                  <label v-if="item.danmaku > 0" class="danmaku-option"><input v-model="s.danmaku[item.id]" type="checkbox" :aria-label="'匯出彈幕：' + item.title" :disabled="busy" /> 匯出彈幕 <span class="muted">· {{ item.danmaku.toLocaleString() }} 則</span></label>
+                  <details v-if="item.inventory.length || item.variants.length > 1">
+                    <summary>快取詳情</summary>
+                    <div class="inventory">
+                      <div v-if="item.source">來源：{{ item.source }}</div>
+                      <div v-for="(v, i) in item.variants" :key="'v' + i">{{ v.quality }} · {{ mb(v.videoSize + v.audioSize) }}{{ v.issue ? ' · 不可用：' + v.issue : '' }}</div>
+                      <div v-for="f in item.inventory" :key="f.path">{{ f.path }} · {{ f.size === null ? '大小未知' : f.size.toLocaleString() + ' bytes' }}{{ f.error ? ' · ' + f.error : '' }}</div>
+                    </div>
+                  </details>
+                </div>
+              </li>
+            </ul>
+            <div v-else class="rows empty" aria-live="polite">
+              <div class="empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9.5l5 2.5-5 2.5z" fill="currentColor" stroke="none" /></svg>
+              </div>
+              <h3>{{ scanning ? (s.stage || '正在處理…') : s.serial ? '這部手機沒有 Bilibili 快取影片' : '準備好，把影片帶回電腦' }}</h3>
+              <p class="muted">{{ scanning ? '正在檢查影片資訊與可匯出狀態' : s.serial ? '可在手機下載影片後按「重新掃描」。' : '連接手機並按下「連線」，成功後會自動掃描影片。' }}</p>
+              <button v-if="scanning" @click="api.cancel()">取消</button>
+              <button v-else-if="s.serial" :disabled="busy || blocked" @click="rescan">重新掃描</button>
+            </div>
+            <p v-if="s.items.length && scanning" class="scan-banner muted small" aria-live="polite">{{ s.stage }} 已找到 {{ s.items.length }} 個項目… <button class="quiet" @click="api.cancel()">取消</button></p>
           </div>
         </section>
-      </div>
-      <div v-if="s.release && !s.toolDialog" class="scrim">
-        <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="release-title">
-          <h3 id="release-title">有新版本 {{ s.release.version }}</h3>
-          <pre class="notes" tabindex="0" aria-label="版本說明">{{ s.release.notes || '這個版本沒有附上說明。' }}</pre>
-          <template v-if="s.phase === 'update'">
-            <progress aria-label="更新下載進度" :max="s.download?.total || 1" :value="s.download?.bytes ?? 0"></progress>
-            <small>{{ s.download?.stage ?? '準備中' }}<template v-if="s.download"> · {{ mb(s.download.bytes) }} / {{ mb(s.download.total) }}</template></small>
-          </template>
-          <p v-else-if="busy" class="warning">匯出完成後才能更新。</p>
-          <p v-if="s.updateError" class="warning" role="alert">{{ s.updateError }}</p>
-          <div v-if="s.phase !== 'update'" class="actions end">
-            <button v-if="s.updateError" @click="openUrl('releases')">開啟 Release 頁面</button>
-            <button @click="closeRelease">稍後</button>
-            <button @click="skipRelease">略過此版本</button>
-            <button class="primary" :disabled="busy" @click="installUpdate">{{ s.updateError ? '重試更新' : '更新' }}</button>
+
+        <div class="log-dock">
+          <div class="log-bar">
+            <span class="spacer"></span>
+            <button class="toolbar-btn quiet" :aria-expanded="s.showLogs" @click="s.showLogs = !s.showLogs">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 17 10 11 4 5" /><line x1="12" y1="19" x2="20" y2="19" /></svg>
+              {{ s.showLogs ? '收合' : '查看' }}詳細記錄
+            </button>
           </div>
-        </section>
-      </div>
-    </main>
+          <pre v-if="s.showLogs" class="logs" tabindex="0" aria-label="詳細記錄">{{ s.logs.join('\n') || '尚無記錄' }}</pre>
+        </div>
+      </main>
+    </div>
+
+    <div v-if="s.toolDialog" class="scrim">
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="tools-title">
+        <h3 id="tools-title">{{ s.phase === 'download' ? '正在準備必要工具' : '下載並設定必要工具' }}</h3>
+        <p class="muted">工具會下載到程式旁的 tools 資料夾，核對 SHA-256 與可執行性後才啟用。也可以改為指定已有的工具。</p>
+        <div v-for="p in dialogPackages" :key="p.name" class="tools-row">
+          <div>
+            <div class="title">{{ p.title }} {{ p.version }}</div>
+            <div class="meta">來源：{{ p.publisher }} · 下載 {{ mb(p.size) }}</div>
+            <div class="meta">{{ p.license }}</div>
+          </div>
+        </div>
+        <template v-if="s.download && s.phase === 'download'">
+          <progress aria-label="工具下載進度" :max="s.download.total" :value="s.download.bytes"></progress>
+          <small>{{ s.download.name }} · {{ s.download.stage }} · {{ mb(s.download.bytes) }} / {{ mb(s.download.total) }}</small>
+        </template>
+        <p v-if="s.downloadError" class="warning" role="alert">{{ s.downloadError }}</p>
+        <div class="actions end">
+          <button @click="closeDialog">{{ s.phase === 'download' ? '取消下載' : '稍後' }}</button>
+          <button v-if="s.phase !== 'download'" @click="manualTools">指定已有工具</button>
+          <button v-if="s.phase !== 'download'" class="primary" @click="download">{{ s.downloadError ? '重試下載' : '下載並設定' }}</button>
+        </div>
+      </section>
+    </div>
+    <div v-if="s.release && !s.toolDialog" class="scrim">
+      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="release-title">
+        <h3 id="release-title">有新版本 {{ s.release.version }}</h3>
+        <pre class="notes" tabindex="0" aria-label="版本說明">{{ s.release.notes || '這個版本沒有附上說明。' }}</pre>
+        <template v-if="s.phase === 'update'">
+          <progress aria-label="更新下載進度" :max="s.download?.total || 1" :value="s.download?.bytes ?? 0"></progress>
+          <small>{{ s.download?.stage ?? '準備中' }}<template v-if="s.download"> · {{ mb(s.download.bytes) }} / {{ mb(s.download.total) }}</template></small>
+        </template>
+        <p v-else-if="busy" class="warning">匯出完成後才能更新。</p>
+        <p v-if="s.updateError" class="warning" role="alert">{{ s.updateError }}</p>
+        <div v-if="s.phase !== 'update'" class="actions end">
+          <button v-if="s.updateError" @click="openUrl('releases')">開啟 Release 頁面</button>
+          <button @click="closeRelease">稍後</button>
+          <button @click="skipRelease">略過此版本</button>
+          <button class="primary" :disabled="busy" @click="installUpdate">{{ s.updateError ? '重試更新' : '更新' }}</button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
