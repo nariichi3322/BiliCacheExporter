@@ -236,7 +236,7 @@ fn scan_is_read_only_shows_real_metadata_and_isolates_bad_rows() {
         .calls
         .iter()
         .filter(|c| c[0] == "-s" && c[2] == "shell")
-        .all(|c| ["pm list", "find ", "stat -c", "cat "].iter().any(|p| c[3].starts_with(p))));
+        .all(|c| ["pm list", "if [ -d ", "find ", "stat -c", "cat "].iter().any(|p| c[3].starts_with(p))));
     assert!(h.log.lines().iter().all(|l| !l.contains(SERIAL)), "serial redacted in logs");
     assert!(h.events.lock().unwrap().iter().filter(|e| matches!(e, Event::Item { .. })).count() == 3, "rows stream as found");
 }
@@ -248,6 +248,8 @@ fn empty_cache_and_missing_app() {
     let h = harness(Phone { package: false, ..Phone::one_device() });
     assert!(h.app.connect(None).unwrap_err().message.contains("國際版"));
     assert!(h.app.snapshot().serial.is_none(), "failed scan leaves no usable state");
+    let h = harness(Phone { locked: true, ..Phone::one_device() });
+    assert!(h.app.connect(None).is_err(), "unreachable storage is a failure, not an empty phone");
 }
 
 #[test]
