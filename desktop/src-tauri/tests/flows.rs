@@ -618,6 +618,55 @@ fn export_embeds_original_cover_and_verifies() {
     }
 }
 
+/// The test video with a Dolby Vision configuration box (profile 8.4), which FFmpeg reads but cannot create itself.
+fn dolby_vision_video() -> Vec<u8> {
+    let dir = tempdir();
+    let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    std::fs::write(path("in.m4s"), &media().video).unwrap();
+    // The index (moov) comes last in this file, so growing it moves no media.
+    real(&["-hide_banner", "-nostdin", "-v", "error", "-i", &path("in.m4s"), "-c", "copy", &path("plain.mp4")]);
+    let mut data = std::fs::read(path("plain.mp4")).unwrap();
+    let size = |data: &[u8], at: usize| u32::from_be_bytes(data[at..at + 4].try_into().unwrap());
+    let (mut parents, mut at, mut end) = (Vec::new(), 0, 0);
+    for (name, header) in [(b"moov", 8), (b"trak", 8), (b"mdia", 8), (b"minf", 8), (b"stbl", 8), (b"stsd", 16), (b"avc1", 86)] {
+        while &data[at + 4..at + 8] != name {
+            at += size(&data, at) as usize;
+        }
+        parents.push(at);
+        end = at + size(&data, at) as usize;
+        at += header;
+    }
+    let mut dvvc = [0u8; 32];
+    dvvc[3] = 32;
+    dvvc[4..8].copy_from_slice(b"dvvC");
+    dvvc[8] = 1;
+    dvvc[10..12].copy_from_slice(&((8u16 << 9) | (6 << 3) | 0b101).to_be_bytes());
+    dvvc[12] = 4 << 4;
+    data.splice(end..end, dvvc);
+    for parent in parents {
+        let grown = size(&data, parent) + 32;
+        data[parent..parent + 4].copy_from_slice(&grown.to_be_bytes());
+    }
+    data
+}
+
+#[test]
+fn dolby_vision_configuration_survives_with_and_without_a_cover() {
+    let mut phone = Phone::one_device();
+    let video = dolby_vision_video();
+    for (id, title, cover) in [("1/c_1", "有封面", true), ("2/c_2", "無封面", false)] {
+        let remote = phone.add(id, title, &["126"], cover);
+        phone.files.insert(format!("{remote}/126/video.m4s"), video.clone());
+    }
+    let h = harness(phone);
+    let r = h.app.connect(None).unwrap();
+    assert_eq!(h.app.export(r.generation, vec![sel(0), sel(1)]).unwrap().successful, 2);
+    for name in exported(&h) {
+        let streams = probe(&h.dir.join("output").join(&name))["streams"].to_string();
+        assert!(streams.contains("DOVI configuration record"), "{name}: {streams}");
+    }
+}
+
 #[test]
 fn danmaku_become_a_sidecar_ass_and_never_fail_the_export() {
     let mut phone = Phone::one_device();

@@ -128,6 +128,9 @@ pub fn export(runner: &Runner, adb: &Adb, storage: &Storage, req: &Request, canc
             "1:a:0",
             "-c",
             "copy",
+            // FFmpeg only writes the Dolby Vision configuration to MP4 with this; without it the video plays as plain HDR.
+            "-strict",
+            "unofficial",
             "-movflags",
             "+faststart",
             "-progress",
@@ -240,6 +243,8 @@ pub fn export(runner: &Runner, adb: &Adb, storage: &Storage, req: &Request, canc
                 "1:v:0",
                 "-c",
                 "copy",
+                "-strict",
+                "unofficial",
                 "-disposition:v:1",
                 "attached_pic",
                 "-movflags",
