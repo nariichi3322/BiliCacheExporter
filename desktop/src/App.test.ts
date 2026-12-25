@@ -546,6 +546,31 @@ describe('compact list', () => {
     expect(w.get('[role=dialog]').text()).toContain('指定已有工具')
   })
 
+  it('a tool installed before the download stopped is kept by later saves', async () => {
+    const before = { ...snapshot().settings, Adb: '' }
+    handlers.check_tools = () => []
+    handlers.download_tools = () => {
+      handlers.snapshot = () => snapshot({ settings: { ...before, Adb: 'tools\\adb\\adb.exe' } })
+      handlers.check_tools = () => [{ kind: 'ADB', path: 'x', ok: true, message: 'Android Debug Bridge version 1.0.41' }]
+      throw { message: '已取消', cancelled: true, missing: [] }
+    }
+    const w = await start({ settings: before })
+    const press = async (text: string) => {
+      await w.findAll('button').find(b => b.text() === text)!.trigger('click')
+      await flushPromises()
+    }
+    await press('設定')
+    await w.get('form [aria-label="輸出資料夾"]').setValue('E:\\New')
+    await press('下載並設定工具')
+    await press('下載並設定')
+    expect(w.get('[role=dialog]').text()).toContain('尚未完成的工具未變更')
+    await press('稍後')
+    expect(w.get('form').text()).toContain('Android Debug Bridge')
+    expect((w.get('form [aria-label="輸出資料夾"]').element as HTMLInputElement).value).toBe('E:\\New')
+    await press('淺色模式')
+    expect((calls.filter(c => c.cmd === 'save_settings').pop()!.args as any).input).toMatchObject({ theme: 'light', adb: 'tools\\adb\\adb.exe' })
+  })
+
   it('shows reset for corrupt settings and blocks actions', async () => {
     const w = await start({ settingsError: '設定檔損壞，無法讀取' })
     expect(w.text()).toContain('備份並重設')

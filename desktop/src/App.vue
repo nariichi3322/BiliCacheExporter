@@ -377,7 +377,14 @@ async function download() {
       await checkTools()
     } catch (e) {
       const err = errorOf(e)
-      s.downloadError = err.cancelled ? '已取消下載，現有工具未變更。' : err.message
+      s.downloadError = err.cancelled ? '已取消下載，尚未完成的工具未變更。' : err.message
+      // Tools are enabled one by one: an earlier one may already be saved, and the next save must not undo it.
+      const saved = await api.snapshot().then(snap => snap.settings, () => null)
+      if (saved) {
+        s.settings = saved
+        Object.assign(draft, { adb: saved.Adb, ffmpeg: saved.Ffmpeg, ffprobe: saved.Ffprobe })
+        await checkTools()
+      }
     }
   })
 }
