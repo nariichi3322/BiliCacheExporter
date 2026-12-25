@@ -36,7 +36,7 @@
 
 ## 從原始碼建置（開發者）
 
-需要 Node.js 24、Rust（rustup stable，MSVC）與 Visual Studio C++ Build Tools，以及一份 FFmpeg（測試用，`ffprobe.exe` 在同目錄）。
+需要 Node.js 24、PowerShell 7（`pwsh`）、Rust（rustup stable，MSVC）與 Visual Studio C++ Build Tools，以及一份 FFmpeg（測試用，`ffprobe.exe` 在同目錄）。
 
 ```powershell
 cd desktop

@@ -1,3 +1,4 @@
+#requires -Version 7
 # Builds and verifies the Tauri portable package into a new dist-desktop/<stamp> folder (never reuses one).
 # Usage: .\desktop\package.ps1 -FFmpeg 'D:\...\ffmpeg.exe' [-WithDownload]
 param(

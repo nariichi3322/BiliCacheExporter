@@ -8,6 +8,7 @@ use bili_core::scan::{entries_command, CHINA_ROOT, ROOT};
 use bili_core::tools::Fetch;
 use bili_core::{Cancel, Error, Res};
 use std::collections::BTreeMap;
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -129,8 +130,29 @@ pub fn media() -> &'static Media {
     })
 }
 
+fn short_id() -> String {
+    uuid::Uuid::new_v4().simple().to_string()[..12].into()
+}
+
+/// A new folder below this run's own root in %TEMP%\bili-tests. The first call deletes what finished runs left behind;
+/// a running one keeps its lock file open, so test programs that run side by side do not touch each other.
 pub fn tempdir() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("bili-test-{}", uuid::Uuid::new_v4().simple()));
+    static ROOT: OnceLock<(PathBuf, std::fs::File)> = OnceLock::new();
+    let (root, _lock) = ROOT.get_or_init(|| {
+        let all = std::env::temp_dir().join("bili-tests");
+        std::fs::create_dir_all(&all).unwrap();
+        let exclusive = |lock: &Path| std::fs::OpenOptions::new().write(true).create(true).truncate(false).share_mode(0).open(lock);
+        for lock in std::fs::read_dir(&all).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "lock")) {
+            let finished = lock.with_extension("");
+            if exclusive(&lock).is_ok() && (std::fs::remove_dir_all(&finished).is_ok() || !finished.exists()) {
+                let _ = std::fs::remove_file(&lock);
+            }
+        }
+        let root = all.join(short_id());
+        let lock = exclusive(&root.with_extension("lock")).unwrap();
+        (root, lock)
+    });
+    let dir = root.join(short_id());
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
