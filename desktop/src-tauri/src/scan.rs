@@ -459,7 +459,11 @@ pub fn title(entry: &Value, fallback: &str) -> String {
     if title.trim().is_empty() {
         title = fallback.into();
     }
-    let part = entry.get("page_data").filter(|p| p.is_object()).map(|p| field(p, "part")).unwrap_or_default();
+    let mut part = entry.get("page_data").filter(|p| p.is_object()).map(|p| field(p, "part")).unwrap_or_default();
+    if let (true, Some(ep)) = (part.trim().is_empty(), entry.get("ep")) {
+        // Bangumi entries have no page_data; every episode shares the season title and is told apart here.
+        part = [field(ep, "index"), field(ep, "index_title")].iter().map(|s| s.trim()).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    }
     if part.trim().is_empty() || part == title {
         title
     } else {
@@ -573,6 +577,16 @@ mod tests {
         assert_eq!(names("1/c_1"), ["1/c_1/b", "1/c_1/a"], "the folder c_10 shares a name prefix and stays out");
         assert_eq!(names("1/c_10"), ["1/c_10/x"]);
         assert!(names("3/c_3").is_empty());
+    }
+
+    #[test]
+    fn bangumi_episodes_get_their_own_titles() {
+        let title = |json: &str| title(&serde_json::from_str(json).unwrap(), "folder");
+        assert_eq!(title(r#"{"title":"番名","ep":{"index":"1","index_title":"開始"}}"#), "番名 — 1 開始");
+        assert_eq!(title(r#"{"title":"番名","ep":{"index":2,"index_title":""}}"#), "番名 — 2");
+        assert_eq!(title(r#"{"title":"電影","ep":{"index":"正片"}}"#), "電影 — 正片");
+        assert_eq!(title(r#"{"title":"番名","ep":{}}"#), "番名");
+        assert_eq!(title(r#"{"title":"影片","page_data":{"part":"P1"},"ep":{"index":"9"}}"#), "影片 — P1", "ordinary videos keep their part name");
     }
 
     #[test]
