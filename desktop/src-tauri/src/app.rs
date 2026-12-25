@@ -9,9 +9,9 @@ use crate::update::{self, Release};
 use crate::{Cancel, Error};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// `Idle`: the running operation ended; a page that was reloaded meanwhile has no command result to wait for.
 #[derive(Serialize, Clone, Debug)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
@@ -21,6 +21,7 @@ pub enum Event {
     Progress { progress: BatchProgress },
     Result { result: ItemResult },
     Download { progress: DownloadProgress },
+    Idle,
 }
 
 /// Error sent to the UI; `missing` names tool packages the user can download to fix it.
@@ -58,6 +59,8 @@ pub struct Snapshot {
     pub generation: u64,
     pub recoverable_jobs: usize,
     pub packages: Vec<Package>,
+    /// The operation in progress, named like the UI's phases.
+    pub busy: Option<&'static str>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -120,17 +123,18 @@ pub struct App {
     runner: Runner,
     emit: Arc<dyn Fn(Event) + Send + Sync>,
     state: Mutex<State>,
-    busy: AtomicBool,
+    busy: Mutex<Option<&'static str>>,
     cancel: Mutex<Cancel>,
     fetch: Box<Fetch>,
     storage: Option<Storage>,
     storage_error: Option<String>,
 }
 
-struct Busy<'a>(&'a AtomicBool);
+struct Busy<'a>(&'a App);
 impl Drop for Busy<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst)
+        *self.0.busy.lock().unwrap() = None;
+        (self.0.emit)(Event::Idle);
     }
 }
 
@@ -157,27 +161,18 @@ impl App {
         };
         log.log(&format!("BiliCacheExporter {}", crate::VERSION));
         update::clean_old(&dir);
-        App {
-            dir,
-            log,
-            runner,
-            emit,
-            state: Mutex::new(state),
-            busy: AtomicBool::new(false),
-            cancel: Mutex::new(Cancel::default()),
-            fetch,
-            storage,
-            storage_error,
-        }
+        App { dir, log, runner, emit, state: Mutex::new(state), busy: Mutex::new(None), cancel: Mutex::new(Cancel::default()), fetch, storage, storage_error }
     }
 
-    fn begin(&self) -> Out<(Busy<'_>, Cancel)> {
-        if self.busy.swap(true, Ordering::SeqCst) {
+    fn begin(&self, phase: &'static str) -> Out<(Busy<'_>, Cancel)> {
+        let mut busy = self.busy.lock().unwrap();
+        if busy.is_some() {
             return Err(err("目前有作業進行中，請等待完成或先取消。"));
         }
+        *busy = Some(phase);
         let cancel = Cancel::default();
         *self.cancel.lock().unwrap() = cancel.clone();
-        Ok((Busy(&self.busy), cancel))
+        Ok((Busy(self), cancel))
     }
 
     pub fn cancel(&self) {
@@ -185,7 +180,7 @@ impl App {
     }
 
     pub fn is_busy(&self) -> bool {
-        self.busy.load(Ordering::SeqCst)
+        self.busy.lock().unwrap().is_some()
     }
 
     fn settings(&self) -> Out<Settings> {
@@ -210,6 +205,7 @@ impl App {
             generation: state.generation,
             recoverable_jobs: self.storage.as_ref().map(|s| s.find_recoverable().len()).unwrap_or(0),
             packages: PACKAGES.to_vec(),
+            busy: *self.busy.lock().unwrap(),
         }
     }
 
@@ -327,7 +323,7 @@ impl App {
         self.writable()?;
         let s = self.settings()?;
         self.require(&s, &[Kind::Adb])?;
-        let (_busy, cancel) = self.begin()?;
+        let (_busy, cancel) = self.begin("connect")?;
         self.invalidate();
         (self.emit)(Event::Stage { text: "正在檢查裝置…".into() });
         let adb = Adb { runner: &self.runner, exe: self.tool_path(&s, Kind::Adb).to_string_lossy().into() };
@@ -351,7 +347,7 @@ impl App {
         self.writable()?;
         let s = self.settings()?;
         self.require(&s, &[Kind::Adb])?;
-        let (_busy, cancel) = self.begin()?;
+        let (_busy, cancel) = self.begin("scan")?;
         let serial = self.state.lock().unwrap().serial.clone().ok_or_else(|| err("尚未連線裝置，請先按連線。"))?;
         let adb = Adb { runner: &self.runner, exe: self.tool_path(&s, Kind::Adb).to_string_lossy().into() };
         self.invalidate();
@@ -392,7 +388,7 @@ impl App {
         self.writable()?;
         let s = self.settings()?;
         self.require(&s, &[Kind::Adb, Kind::Ffmpeg, Kind::Ffprobe])?;
-        let (_busy, cancel) = self.begin()?;
+        let (_busy, cancel) = self.begin("export")?;
         let (serial, tasks) = {
             let state = self.state.lock().unwrap();
             if state.generation != generation {
@@ -454,7 +450,7 @@ impl App {
 
     /// Cleans only jobs with a free lock and a valid ownership record; returns (cleaned, kept).
     pub fn recover_jobs(&self) -> Out<(usize, usize)> {
-        let (_busy, _) = self.begin()?;
+        let (_busy, _) = self.begin("recover")?;
         let Some(storage) = &self.storage else { return Ok((0, 0)) };
         let (mut cleaned, mut kept) = (0, 0);
         for job in storage.find_recoverable() {
@@ -480,7 +476,7 @@ impl App {
     /// Replaces `exe` with `version`; refused while a scan or export runs. The caller restarts the app.
     pub fn install_update(&self, exe: &Path, version: &str) -> Out<()> {
         self.writable()?;
-        let (_busy, cancel) = self.begin().map_err(|_| err("匯出完成後才能更新。"))?;
+        let (_busy, cancel) = self.begin("update").map_err(|_| err("匯出完成後才能更新。"))?;
         update::install(exe, version, &*self.fetch, &self.log, &cancel, &mut |progress| (self.emit)(Event::Download { progress }))?;
         self.log.log(&format!("已更新到 {version}，重新啟動中。"));
         Ok(())
@@ -505,7 +501,7 @@ impl App {
     pub fn download_tools(&self, names: Vec<String>) -> Out<Settings> {
         self.writable()?;
         let mut s = self.settings()?;
-        let (_busy, cancel) = self.begin()?;
+        let (_busy, cancel) = self.begin("download")?;
         for name in &names {
             let package = PACKAGES.iter().find(|p| p.name == name).ok_or_else(|| err(format!("未知的工具：{name}")))?;
             let folder = tools::install(&self.dir, &self.runner, package, &*self.fetch, &cancel, &mut |progress| (self.emit)(Event::Download { progress }))?;

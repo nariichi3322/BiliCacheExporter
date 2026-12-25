@@ -32,7 +32,7 @@ const items = [
 function snapshot(extra: Partial<Snapshot> = {}): Snapshot {
   return {
     version: '2.0.0+test', settings: { Adb: 'tools\\adb\\adb.exe', Ffmpeg: 'f', Ffprobe: 'p', Output: 'D:\\Out', Temp: '', Theme: 'dark', Accent: 'blue', CheckUpdates: true, FullDecode: false, SkipVersion: '' },
-    settingsError: null, storageError: null, logPath: 'log', devices: [], serial: null, items: [], generation: 0, recoverableJobs: 0,
+    settingsError: null, storageError: null, logPath: 'log', devices: [], serial: null, items: [], generation: 0, recoverableJobs: 0, busy: null,
     packages: [{ name: 'adb', title: 'Android SDK Platform-Tools（ADB）', version: '37.0.1', publisher: 'Google', url: 'https://x', sha256: 'h', size: 8044989, license: 'L' }],
     ...extra,
   }
@@ -347,6 +347,32 @@ describe('compact list', () => {
     const w = await start()
     expect(w.find('[role=dialog]').exists()).toBe(false)
     expect(w.find('[role=alert]').exists()).toBe(false)
+  })
+
+  it('a reloaded page joins the running export and returns to idle when it ends', async () => {
+    const w = await start({ ...connected, busy: 'export' })
+    emit({ type: 'progress', progress: { id: 0, index: 1, total: 2, completed: 0, fraction: 0.5, stage: '合併 MP4' } })
+    await flushPromises()
+    expect(w.get('.progress-box').text()).toContain('第 1 / 2 部')
+    await w.findAll('button').find(b => b.text() === '取消')!.trigger('click')
+    expect(calls.some(c => c.cmd === 'cancel')).toBe(true)
+    handlers.snapshot = () => snapshot(connected)
+    emit({ type: 'idle' })
+    await flushPromises()
+    expect(w.get('.footer').text()).toContain('待命')
+    expect(w.findAll('li.row')).toHaveLength(3)
+  })
+
+  it('work that ends while the reloaded page is starting leaves it idle', async () => {
+    handlers.snapshot = () => {
+      emit({ type: 'idle' })
+      handlers.snapshot = () => snapshot(connected)
+      return snapshot({ ...connected, items: [], busy: 'scan' })
+    }
+    const w = mount(App, { attachTo: document.body })
+    await flushPromises()
+    expect(w.get('.footer').text()).toContain('待命')
+    expect(w.findAll('li.row')).toHaveLength(3)
   })
 
   it('applies and saves a preset accent', async () => {

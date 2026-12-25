@@ -396,9 +396,12 @@ fn overlapping_operations_are_refused() {
     while !h.app.is_busy() {
         std::thread::yield_now();
     }
+    assert_eq!(h.app.snapshot().busy, Some("export"));
     assert!(h.app.scan().unwrap_err().message.contains("作業進行中"));
     assert!(h.app.export(gen, vec![sel(0)]).unwrap_err().message.contains("作業進行中"));
     worker.join().unwrap().unwrap();
+    assert_eq!(h.app.snapshot().busy, None);
+    assert!(matches!(h.events.lock().unwrap().last(), Some(Event::Idle)), "a reloaded page learns that the work ended");
 }
 
 // ---------- 03: qualities and non-exportable rows ----------
