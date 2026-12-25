@@ -315,7 +315,8 @@ async function installUpdate() {
     try {
       await api.installUpdate(s.release!.version)
     } catch (e) {
-      s.updateError = errorOf(e).message
+      const err = errorOf(e)
+      s.updateError = err.cancelled ? '已取消更新，仍使用目前的版本。' : err.message
     }
   })
 }
@@ -455,6 +456,27 @@ function resultDetail(r: ItemResult) {
 }
 const outcomeLabel: Record<string, string> = { success: '完成', partial: '部分完成', failed: '失敗', cancelled: '已取消', notStarted: '未開始' }
 
+// An open dialog takes the keyboard and gives it back when it closes; the page behind it is inert.
+const dialogOpen = computed(() => !!s.toolDialog || !!s.release)
+let lastFocus: HTMLElement | null = null
+let giveBack = false
+function onFocus(e: FocusEvent) {
+  giveBack = false
+  lastFocus = e.target as HTMLElement
+}
+watch([dialogOpen, () => s.toolDialog, () => s.phase], async ([open]) => {
+  await nextTick()
+  if (open) {
+    giveBack = true
+    // Also after a phase change, which replaces the button that was pressed.
+    const dialog = document.querySelector<HTMLElement>('.dialog')
+    if (dialog && !dialog.contains(document.activeElement)) dialog.focus()
+  } else if (giveBack && !busy.value) {
+    // Not before the work has ended: until then the button that opened the dialog is disabled.
+    giveBack = false
+    lastFocus?.focus()
+  }
+})
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape' && s.toolDialog) closeDialog()
   else if (e.key === 'Escape' && s.release && s.phase !== 'update') closeRelease()
@@ -476,7 +498,7 @@ onMounted(async () => {
 
 <template>
   <div class="app" @keydown="onKey">
-    <div class="shell">
+    <div class="shell" :inert="dialogOpen || undefined" @focusin="onFocus">
       <aside class="rail" aria-label="控制與導覽">
         <div class="rail-top">
           <div class="brand-bar">
@@ -774,8 +796,8 @@ onMounted(async () => {
       </main>
     </div>
 
-    <div v-if="s.toolDialog" class="scrim">
-      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="tools-title">
+    <div v-if="s.toolDialog" class="scrim" @mousedown.self.prevent>
+      <section class="dialog" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="tools-title">
         <h3 id="tools-title">{{ s.phase === 'download' ? '正在準備必要工具' : '下載並設定必要工具' }}</h3>
         <p class="muted">工具會下載到程式旁的 tools 資料夾，核對 SHA-256 與可執行性後才啟用。也可以改為指定已有的工具。</p>
         <div v-for="p in dialogPackages" :key="p.name" class="tools-row">
@@ -797,8 +819,8 @@ onMounted(async () => {
         </div>
       </section>
     </div>
-    <div v-if="s.release && !s.toolDialog" class="scrim">
-      <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="release-title">
+    <div v-if="s.release && !s.toolDialog" class="scrim" @mousedown.self.prevent>
+      <section class="dialog" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="release-title">
         <h3 id="release-title">有新版本 {{ s.release.version }}</h3>
         <pre class="notes" tabindex="0" aria-label="版本說明">{{ s.release.notes || '這個版本沒有附上說明。' }}</pre>
         <template v-if="s.phase === 'update'">
@@ -807,7 +829,10 @@ onMounted(async () => {
         </template>
         <p v-else-if="busy" class="warning">匯出完成後才能更新。</p>
         <p v-if="s.updateError" class="warning" role="alert">{{ s.updateError }}</p>
-        <div v-if="s.phase !== 'update'" class="actions end">
+        <div v-if="s.phase === 'update'" class="actions end">
+          <button @click="api.cancel()">取消更新</button>
+        </div>
+        <div v-else class="actions end">
           <button v-if="s.updateError" @click="openUrl('releases')">開啟 Release 頁面</button>
           <button @click="closeRelease">稍後</button>
           <button @click="skipRelease">略過此版本</button>

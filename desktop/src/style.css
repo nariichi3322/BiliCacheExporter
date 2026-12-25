@@ -765,6 +765,7 @@ summary:hover { color: var(--text); }
   z-index: 20;
   overflow: auto;
 }
+.dialog:focus { outline: none; }
 .dialog {
   width: 480px;
   max-width: 100%;

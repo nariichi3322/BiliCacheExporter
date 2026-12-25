@@ -304,7 +304,7 @@ describe('compact list', () => {
     await flushPromises()
     expect(calls.find(c => c.cmd === 'install_update')!.args).toEqual({ version: '2.1.0' })
     expect(w.find('[role=dialog] progress').exists()).toBe(true)
-    expect(w.get('[role=dialog]').findAll('button')).toHaveLength(0)
+    expect(w.get('[role=dialog]').findAll('button').map(b => b.text())).toEqual(['取消更新'])
     expect(w.text()).toContain('更新中')
     finish({ ignored: true })
     handlers.install_update = () => { throw { message: '下載檔案的 SHA-256 與發行記錄不符', cancelled: false, missing: [] } }
@@ -316,6 +316,20 @@ describe('compact list', () => {
     await dialog.findAll('button').find(b => b.text() === '開啟 Release 頁面')!.trigger('click')
     expect(calls.find(c => c.cmd === 'open_url')!.args).toEqual({ kind: 'releases' })
     expect(dialog.text()).toContain('重試更新')
+  })
+
+  it('a running update can be cancelled', async () => {
+    handlers.check_update = () => ({ version: '2.1.0', notes: '', newer: true })
+    let stop!: (e: unknown) => void
+    handlers.install_update = () => new Promise((_, reject) => { stop = reject })
+    handlers.cancel = () => stop({ message: '已取消', cancelled: true, missing: [] })
+    const w = await start()
+    await w.get('[role=dialog]').findAll('button').find(b => b.text() === '更新')!.trigger('click')
+    await flushPromises()
+    await w.get('[role=dialog]').findAll('button').find(b => b.text() === '取消更新')!.trigger('click')
+    await flushPromises()
+    expect(w.get('[role=dialog]').text()).toContain('已取消更新')
+    expect(w.get('[role=dialog]').text()).toContain('重試更新')
   })
 
   it('update waits while an export runs', async () => {
@@ -564,6 +578,40 @@ describe('compact list', () => {
     await flushPromises()
     expect(w.text()).toContain('1 個目前無法清理，已保留')
     expect(w.text()).toContain('找到 1 個先前未完成作業的暫存資料')
+  })
+
+  it('a dialog takes the keyboard, closes with Escape and gives the focus back', async () => {
+    handlers.check_tools = () => []
+    let finish!: (v: unknown) => void
+    handlers.download_tools = () => new Promise(r => { finish = r })
+    const w = await start()
+    await w.findAll('button').find(b => b.text() === '設定')!.trigger('click')
+    const opener = w.findAll('button').find(b => b.text() === '下載並設定工具')!.element as HTMLElement
+    const escape = () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    opener.focus()
+    opener.click()
+    await flushPromises()
+    expect(document.activeElement).toBe(w.get('[role=dialog]').element)
+    expect(w.get('.shell').attributes('inert')).toBeDefined()
+    escape()
+    await flushPromises()
+    expect(w.find('[role=dialog]').exists()).toBe(false)
+    expect(w.get('.shell').attributes('inert')).toBeUndefined()
+    expect(document.activeElement).toBe(opener)
+    // The pressed button is replaced while the download runs; Escape must still reach the dialog.
+    opener.click()
+    await flushPromises()
+    const start_ = w.get('[role=dialog]').findAll('button').find(b => b.text() === '下載並設定')!.element as HTMLElement
+    start_.focus()
+    start_.click()
+    await flushPromises()
+    escape()
+    expect(calls.some(c => c.cmd === 'cancel')).toBe(true)
+    // Closing after a finished download: the opener is disabled until the work has ended.
+    finish(snapshot().settings)
+    await flushPromises()
+    expect(w.find('[role=dialog]').exists()).toBe(false)
+    expect(document.activeElement).toBe(opener)
   })
 
   it('a late, older tool check does not overwrite a newer result', async () => {
