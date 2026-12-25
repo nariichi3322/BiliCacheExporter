@@ -201,6 +201,13 @@ impl Storage {
         if record.directory().exists() {
             std::fs::remove_dir_all(record.directory())?;
         }
+        // On an unplugged drive nothing above was found, which does not prove it is clean: keep the record for next time.
+        for root in [&record.temp_root, &record.output_root] {
+            let drive = Path::new(root).ancestors().last().unwrap_or(Path::new(root));
+            if !drive.exists() {
+                return fail(format!("輸出或暫存磁碟目前未連接，保留清理紀錄：{}", drive.display()));
+            }
+        }
         if self.record_path(record).exists() {
             std::fs::remove_file(self.record_path(record))?;
         }

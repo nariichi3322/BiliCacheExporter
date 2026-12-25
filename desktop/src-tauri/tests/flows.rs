@@ -920,6 +920,22 @@ fn crash_leftovers_are_recovered_only_with_ownership_proof() {
 }
 
 #[test]
+fn leftovers_on_an_unplugged_drive_stay_on_record() {
+    let h = harness(Phone::one_device());
+    let drive = ('D'..='Z').map(|c| format!(r"{c}:\")).find(|d| !Path::new(d).exists()).expect("an unused drive letter");
+    let registry = h.dir.join(".bili-jobs");
+    std::fs::create_dir_all(&registry).unwrap();
+    let job = bili_core::storage::TemporaryJob {
+        id: "0123456789abcdef0123456789abcdef".into(),
+        temp_root: format!(r"{drive}out\.bili-temp"),
+        output_root: format!("{drive}out"),
+    };
+    std::fs::write(registry.join(format!("{}.json", job.id)), serde_json::to_string(&job).unwrap()).unwrap();
+    assert_eq!(h.app.recover_jobs().unwrap(), (0, 1), "nothing was cleaned, so nothing may be reported as cleaned");
+    assert_eq!(h.app.snapshot().recoverable_jobs, 1, "offered again once the drive is back");
+}
+
+#[test]
 fn cancel_during_real_ffmpeg_stops_process() {
     let runner = bili_core::runner::Runner::new(Logger::memory());
     let cancel = Cancel::default();

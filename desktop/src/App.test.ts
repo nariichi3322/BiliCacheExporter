@@ -483,6 +483,15 @@ describe('compact list', () => {
     expect(w.get('[role=dialog]').text()).toContain('有新版本 2.1.0')
   })
 
+  it('leftovers that could not be cleaned can be tried again', async () => {
+    handlers.recover_jobs = () => [1, 1]
+    const w = await start({ recoverableJobs: 2 })
+    await w.findAll('button').find(b => b.text() === '清理')!.trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('1 個目前無法清理，已保留')
+    expect(w.text()).toContain('找到 1 個先前未完成作業的暫存資料')
+  })
+
   it('a late, older tool check does not overwrite a newer result', async () => {
     let releaseFirst!: (v: unknown) => void
     let n = 0
