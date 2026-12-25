@@ -49,6 +49,7 @@ export interface Snapshot {
   generation: number
   recoverableJobs: number
   packages: Package[]
+  busy: 'connect' | 'scan' | 'export' | 'download' | 'recover' | 'update' | null
 }
 export interface ConnectResult { devices: Device[]; serial: string | null; items: CacheItem[]; generation: number }
 export interface ToolStatus { kind: string; path: string; ok: boolean; message: string }
@@ -68,6 +69,7 @@ export type AppEvent =
   | { type: 'progress'; progress: BatchProgress }
   | { type: 'result'; result: ItemResult }
   | { type: 'download'; progress: DownloadProgress }
+  | { type: 'idle' }
 
 export const api = {
   snapshot: () => invoke<Snapshot>('snapshot'),

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { open } from '@tauri-apps/plugin-dialog'
-import { api, errorOf, mb, type AppEvent, type BatchProgress, type CacheItem, type Device, type DownloadProgress, type ItemResult, type Package, type Release, type Settings, type Summary, type ToolStatus } from './api'
+import { api, errorOf, mb, type AppEvent, type BatchProgress, type CacheItem, type Device, type DownloadProgress, type ItemResult, type Package, type Release, type Settings, type Snapshot, type Summary, type ToolStatus } from './api'
 
-type Phase = 'idle' | 'connect' | 'scan' | 'export' | 'download' | 'recover' | 'update'
+type Phase = 'idle' | NonNullable<Snapshot['busy']>
 
 const s = reactive({
   ready: false,
@@ -126,6 +126,7 @@ async function refresh() {
   s.recoverable = snap.recoverableJobs
   apply(snap)
   loadDraft()
+  return snap.busy
 }
 function loadDraft() {
   if (!s.settings) return
@@ -187,6 +188,30 @@ async function startExport(items: CacheItem[]) {
 const exportSelected = () => startExport(selectedItems.value)
 const retry = () => startExport(retryable.value)
 
+// A reloaded page shows the operation the backend is still running; its end arrives as an event, not as a command result.
+let joined = false
+let idleSeen = false
+async function join() {
+  const running = await refresh()
+  if (!running) return
+  if (idleSeen) {
+    // It ended after that snapshot was taken.
+    await refresh()
+    return
+  }
+  joined = true
+  s.phase = running
+  if (running === 'download') openTools([])
+}
+async function leave() {
+  joined = false
+  await refresh().catch(() => {})
+  s.toolDialog = null
+  s.phase = 'idle'
+  s.stage = ''
+  s.progress = null
+}
+
 function onEvent(e: AppEvent) {
   switch (e.type) {
     case 'log':
@@ -213,6 +238,10 @@ function onEvent(e: AppEvent) {
       break
     case 'download':
       s.download = e.progress
+      break
+    case 'idle':
+      idleSeen = true
+      if (joined) leave()
       break
   }
 }
@@ -434,7 +463,7 @@ function onKey(e: KeyboardEvent) {
 onMounted(async () => {
   await api.onEvent(onEvent)
   try {
-    await refresh()
+    await join()
   } catch (e) {
     fail(e)
   }
