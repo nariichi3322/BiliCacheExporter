@@ -65,6 +65,28 @@ fn settings_keep_values_unknown_keys_and_theme() {
 }
 
 #[test]
+fn relative_folders_are_refused_when_saved_but_old_ones_do_not_block_other_settings() {
+    let h = harness(Phone::one_device());
+    let before = h.app.snapshot().settings.output;
+    for field in ["output", "temp"] {
+        let mut i = input(&h);
+        *(if field == "output" { &mut i.output } else { &mut i.temp }) = "exports".into();
+        assert!(h.app.save_settings(i).unwrap_err().message.contains("完整路徑"), "{field}");
+    }
+    assert_eq!(h.app.snapshot().settings.output, before);
+    let mut i = input(&h);
+    i.temp = "".into();
+    h.app.save_settings(i).unwrap();
+    // Saved by an older version, which accepted it.
+    let dir = tempdir();
+    std::fs::write(dir.join("settings.json"), r#"{"Output":" exports ","Temp":"temp"}"#).unwrap();
+    let h = harness_in(dir, Phone::one_device(), no_network());
+    let mut i = input(&h);
+    i.theme = "light".into();
+    assert_eq!(h.app.save_settings(i).unwrap().theme, "light");
+}
+
+#[test]
 fn corrupt_settings_are_reported_not_replaced() {
     let dir = tempdir();
     std::fs::write(dir.join("settings.json"), "{ broken").unwrap();
@@ -668,6 +690,27 @@ fn dolby_vision_configuration_survives_with_and_without_a_cover() {
         let streams = probe(&h.dir.join("output").join(&name))["streams"].to_string();
         assert!(streams.contains("DOVI configuration record"), "{name}: {streams}");
     }
+}
+
+#[test]
+fn exported_hints_follow_the_output_folder() {
+    let mut phone = Phone::one_device();
+    phone.add("1/c_1", "片", &["80"], false);
+    let h = harness(phone);
+    let r = h.app.connect(None).unwrap();
+    h.app.export(r.generation, vec![sel(0)]).unwrap();
+    let move_to = |folder: &str| {
+        let mut i = input(&h);
+        i.output = h.dir.join(folder).to_string_lossy().into_owned();
+        h.app.save_settings(i).unwrap();
+        let hints = h.app.update_exported().unwrap();
+        let snapshot = h.app.snapshot();
+        assert_eq!(snapshot.generation, r.generation, "the list itself stays");
+        assert_eq!(hints, [snapshot.items[0].exported]);
+        hints[0]
+    };
+    assert!(!move_to("empty"));
+    assert!(move_to("output"));
 }
 
 #[test]

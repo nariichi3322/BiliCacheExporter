@@ -75,6 +75,7 @@ export const api = {
   snapshot: () => invoke<Snapshot>('snapshot'),
   ready: () => invoke<void>('ready'),
   saveSettings: (input: SettingsInput) => invoke<Settings>('save_settings', { input }),
+  updateExported: () => invoke<boolean[] | null>('update_exported'),
   resetSettings: () => invoke<Settings>('reset_settings'),
   checkTools: () => invoke<ToolStatus[]>('check_tools'),
   connect: (serial: string | null) => invoke<ConnectResult>('connect', { serial }),

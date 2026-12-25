@@ -230,8 +230,15 @@ impl App {
         s.adb = settings::portable(&self.dir, &input.adb);
         s.ffmpeg = settings::portable(&self.dir, &input.ffmpeg);
         s.ffprobe = settings::portable(&self.dir, &input.ffprobe);
-        s.output = input.output.trim().into();
-        s.temp = input.temp.trim().into();
+        let (output, temp) = (input.output.trim(), input.temp.trim());
+        // Checked only when changed: a relative folder saved by an older version must not block the other settings.
+        for (new, old) in [(output, &s.output), (temp, &s.temp)] {
+            if new != old.trim() && !new.is_empty() && !Path::new(new).is_absolute() {
+                return Err(err(format!(r"輸出與暫存資料夾請填完整路徑，例如 D:\Videos。目前填的是：{new}")));
+            }
+        }
+        s.output = output.into();
+        s.temp = temp.into();
         s.theme = if input.theme == "light" { "light".into() } else { "dark".into() };
         s.accent = settings::accent(&input.accent);
         s.check_updates = input.check_updates;
@@ -239,6 +246,25 @@ impl App {
         settings::save(&self.dir, &s)?;
         self.state.lock().unwrap().settings = Some(s.clone());
         Ok(s)
+    }
+
+    /// Looks up the "already exported" hints again, in list order, after the output folder changed. A step of its own:
+    /// the folder can be on a slow drive, while saved settings must count at once. `None` if the list or folder changed meanwhile.
+    pub fn update_exported(&self) -> Option<Vec<bool>> {
+        let current = |state: &State| (state.generation, state.settings.as_ref().map(|s| s.output.clone()).unwrap_or_default());
+        let (before, items) = {
+            let state = self.state.lock().unwrap();
+            (current(&state), state.items.clone())
+        };
+        let hints = exported(&items, &before.1);
+        let mut state = self.state.lock().unwrap();
+        if current(&state) != before || state.items.len() != hints.len() {
+            return None;
+        }
+        for (item, exported) in state.items.iter_mut().zip(&hints) {
+            item.exported = *exported;
+        }
+        Some(hints)
     }
 
     pub fn reset_settings(&self) -> Out<Settings> {
@@ -364,12 +390,10 @@ impl App {
         let result = adb.scan(serial, cancel, &mut |item| (self.emit)(Event::Item { item: item.clone() }));
         match result {
             Ok(mut items) => {
-                // The name an export takes first; a renamed, moved or " (n)" copy is not detected.
-                let output = self.settings().map(|s| s.output.trim().to_string()).unwrap_or_default();
-                if Path::new(&output).is_absolute() {
-                    for item in &mut items {
-                        item.exported = Path::new(&output).join(crate::export::output_name(&item.title, 0)).is_file();
-                    }
+                let output = self.settings().map(|s| s.output).unwrap_or_default();
+                let hints = exported(&items, &output);
+                for (item, exported) in items.iter_mut().zip(hints) {
+                    item.exported = exported;
                 }
                 let mut state = self.state.lock().unwrap();
                 state.items = items.clone();
@@ -411,7 +435,7 @@ impl App {
             (serial, tasks)
         };
         if s.output.trim().is_empty() || !Path::new(s.output.trim()).is_absolute() {
-            return Err(err("請在下方指定輸出資料夾的完整路徑。"));
+            return Err(err("請指定輸出資料夾的完整路徑。"));
         }
         let adb = Adb { runner: &self.runner, exe: self.tool_path(&s, Kind::Adb).to_string_lossy().into() };
         (self.emit)(Event::Stage { text: "正在確認裝置…".into() });
@@ -532,6 +556,12 @@ impl App {
         }
         Ok(s)
     }
+}
+
+/// Whether each item's MP4 is already in `output`, by the name an export takes first; a renamed, moved or " (n)" copy is not detected.
+fn exported(items: &[CacheItem], output: &str) -> Vec<bool> {
+    let output = Path::new(output.trim());
+    items.iter().map(|item| output.is_absolute() && output.join(crate::export::output_name(&item.title, 0)).is_file()).collect()
 }
 
 fn device_ready(device: &Device) -> Out<()> {

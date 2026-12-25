@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { open } from '@tauri-apps/plugin-dialog'
-import { api, errorOf, mb, type AppEvent, type BatchProgress, type CacheItem, type Device, type DownloadProgress, type ItemResult, type Package, type Release, type Settings, type Snapshot, type Summary, type ToolStatus } from './api'
+import { api, errorOf, mb, type AppEvent, type BatchProgress, type CacheItem, type Device, type DownloadProgress, type ItemResult, type Package, type Release, type Settings, type SettingsInput, type Snapshot, type Summary, type ToolStatus } from './api'
 
 type Phase = 'idle' | NonNullable<Snapshot['busy']>
 
@@ -185,8 +185,10 @@ async function startExport(items: CacheItem[]) {
     s.notice = `已處理 ${summary.successful + summary.partial + summary.failed}/${summary.total}：${summary.successful} 完成，${summary.partial} 部分完成，${summary.failed} 失敗，${summary.cancelled} 取消，${summary.notStarted} 未開始。`
   })
 }
-const exportSelected = () => startExport(selectedItems.value)
-const retry = () => startExport(retryable.value)
+// A folder that was typed but refused must not send the videos to the previous one.
+const folderSaved = () => draft.output === s.settings?.Output
+const exportSelected = async () => { if (folderSaved() || await saveOutput()) await startExport(selectedItems.value) }
+const retry = async () => { if (folderSaved() || await saveOutput()) await startExport(retryable.value) }
 
 // A reloaded page shows the operation the backend is still running; its end arrives as an event, not as a command result.
 let joined = false
@@ -339,10 +341,22 @@ async function openUrl(kind: 'project' | 'releases') {
     fail(e)
   }
 }
+// The "already exported" hints belong to one output folder.
+async function saveWithHints(input: SettingsInput) {
+  const before = s.settings?.Output
+  s.settings = await api.saveSettings(input)
+  if (s.items.length && s.settings.Output !== before) updateHints()
+}
+// Not awaited by the save: the folder can be on a slow drive.
+async function updateHints() {
+  const generation = s.generation
+  const hints = await api.updateExported().catch(() => null)
+  if (hints && generation === s.generation && !scanning.value) s.items.forEach((item, i) => { item.exported = hints[i] ?? false })
+}
 async function saveDraft() {
   s.error = ''
   try {
-    s.settings = await api.saveSettings({ ...currentInput(), ...draft })
+    await saveWithHints({ ...currentInput(), ...draft })
     loadDraft()
     s.notice = '設定已儲存。'
     await checkTools()
@@ -350,12 +364,20 @@ async function saveDraft() {
     fail(e)
   }
 }
-async function saveOutput() {
-  if (!s.settings || draft.output === s.settings.Output) return
+// True when the folder shown on the main page is the saved one, so an export may use it. One at a time:
+// a click right after typing waits for the save that the field has just started, and then finds nothing left to do.
+let saving = Promise.resolve(true)
+const saveOutput = () => saving = saving.then(storeOutput)
+async function storeOutput() {
+  s.error = ''
+  if (!s.settings || draft.output === s.settings.Output) return true
   try {
-    s.settings = await api.saveSettings({ ...currentInput(), output: draft.output })
+    await saveWithHints({ ...currentInput(), output: draft.output })
+    draft.output = s.settings.Output
+    return true
   } catch (e) {
     fail(e)
+    return false
   }
 }
 let toolCheck = 0
@@ -615,7 +637,7 @@ onMounted(async () => {
                   </span>
                 </label>
                 <div class="setting setting-row form-footer">
-                  <small>工具只在你按下載時取得，不會在啟動時自動更新。相對路徑以程式資料夾為準。沒有設定檔時，會先從程式資料夾、再從 PATH 自動帶入。</small>
+                  <small>工具只在你按下載時取得，不會在啟動時自動更新。工具的相對路徑以程式資料夾為準。沒有設定檔時，會先從程式資料夾、再從 PATH 自動帶入。</small>
                   <span class="actions">
                     <button type="button" :disabled="busy || blocked" @click="openTools([])">下載並設定工具</button>
                     <button type="button" :disabled="busy || blocked" @click="checkTools">檢查工具</button>

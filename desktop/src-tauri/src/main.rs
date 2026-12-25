@@ -44,6 +44,12 @@ async fn save_settings(s: State<'_, Shared>, input: SettingsInput) -> Out<Settin
 }
 
 #[tauri::command]
+async fn update_exported(s: State<'_, Shared>) -> Out<Option<Vec<bool>>> {
+    let app = s.app.clone();
+    blocking(move || Ok(app.update_exported())).await
+}
+
+#[tauri::command]
 async fn reset_settings(s: State<'_, Shared>) -> Out<Settings> {
     let app = s.app.clone();
     blocking(move || app.reset_settings()).await
@@ -200,6 +206,7 @@ fn main() {
             snapshot,
             ready,
             save_settings,
+            update_exported,
             reset_settings,
             check_tools,
             connect,
