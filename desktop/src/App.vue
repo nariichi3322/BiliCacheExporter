@@ -381,6 +381,12 @@ function closeDialog() {
   if (s.phase === 'download') api.cancel()
   else s.toolDialog = null
 }
+function switchPage() {
+  // The main page shows the folder exports go to, so edits that were not saved in the settings are dropped.
+  if (s.page === 'settings') loadDraft()
+  s.page = s.page === 'settings' ? 'main' : 'settings'
+  checkTools()
+}
 function manualTools() {
   s.toolDialog = null
   s.page = 'settings'
@@ -497,7 +503,7 @@ onMounted(async () => {
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
               <span>{{ theme === 'dark' ? '淺色模式' : '深色模式' }}</span>
             </button>
-            <button class="nav-btn" :class="{ active: s.page === 'settings' }" :aria-pressed="s.page === 'settings'" @click="s.page = s.page === 'settings' ? 'main' : 'settings'; checkTools()">
+            <button class="nav-btn" :class="{ active: s.page === 'settings' }" :aria-pressed="s.page === 'settings'" @click="switchPage">
               <svg v-if="s.page === 'settings'" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5" /><path d="M12 19l-7-7 7-7" /></svg>
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
               {{ s.page === 'settings' ? '返回影片' : '設定' }}
