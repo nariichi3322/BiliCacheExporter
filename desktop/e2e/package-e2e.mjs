@@ -261,7 +261,7 @@ const pulls = calls(dir).filter(c => c[2] === 'pull').map(c => c[3])
 check(pulls.some(p => p.includes('200/c_2/116/video.m4s')) && !pulls.some(p => p.includes('200/c_2/80/video.m4s')) && !pulls.some(p => p.includes('200/c_2/64/')) && !pulls.some(p => p.includes('300/c_3/80/')), 'Only selected quality and items transferred', multi)
 const chinaOnly = files.find(f => f.startsWith('只在中國版'))
 check(chinaOnly && pulls.some(p => p.includes('tv.danmaku.bili/download/500/c_5/80/video.m4s')) && probe(path.join(dir, 'out', chinaOnly)).some(s => s.disposition.attached_pic === 1), 'China-only video exported from the China app cache with its cover', chinaOnly)
-check(calls(dir).filter(c => c[2] === 'shell').every(c => /^(pm list|find |stat -c|cat )/.test(c[3])), 'Phone only received read-only commands')
+check(calls(dir).filter(c => c[2] === 'shell').every(c => /^(pm list|if \[ -d |find |stat -c|cat )/.test(c[3])), 'Phone only received read-only commands')
 const resultText = await app.text()
 const noCover = files.find(f => f.startsWith('沒有封面'))
 // Look at that row only: the notice always lists every outcome, "0 部分完成" included.

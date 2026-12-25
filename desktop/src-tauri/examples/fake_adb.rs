@@ -78,6 +78,13 @@ fn run(phone: &Path, args: &[String]) -> i32 {
                 }
                 return 0;
             }
+            // The entry listing is guarded by a folder check; without the folder the command prints nothing and succeeds.
+            let guarded = c.strip_prefix("if [ -d ").and_then(|r| r.split_once(" ] || "));
+            let c = match guarded {
+                Some((dir, _)) if !local(phone, &unquote(dir)).is_dir() => return 0,
+                Some((_, rest)) => rest.split_once("; then ").unwrap().1.strip_suffix("; fi").unwrap(),
+                None => c,
+            };
             if let Some(rest) = c.strip_prefix("find ") {
                 let stat = rest.strip_suffix(" -type f -exec stat -c '%s %n' {} +");
                 let (target, entries) = match rest.strip_suffix(" -type f -name entry.json") {

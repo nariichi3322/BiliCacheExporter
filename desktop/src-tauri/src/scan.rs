@@ -99,6 +99,13 @@ pub fn parse_devices(text: &str) -> Vec<Device> {
         .collect()
 }
 
+/// Lists an app's cache entries. An app that never cached anything has no `download` folder, which is an empty
+/// cache; where the folder cannot be looked up (phone not unlocked yet, access denied), `find` still runs and reports it.
+pub fn entries_command(root: &str) -> String {
+    let (dir, app) = (quote(root), quote(root.trim_end_matches("/download/")));
+    format!("if [ -d {dir} ] || [ ! -x /sdcard/Android/data ] || {{ [ -e {app} ] && [ ! -x {app} ]; }}; then find {dir} -type f -name entry.json; fi")
+}
+
 pub struct Adb<'a> {
     pub runner: &'a Runner,
     pub exe: String,
@@ -194,7 +201,7 @@ impl Adb<'_> {
         let mut items: Vec<CacheItem> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for &(package, root, label) in &installed {
-            let paths = self.shell(serial, &format!("find {} -type f -name entry.json", quote(root)), cancel)?;
+            let paths = self.shell(serial, &entries_command(root), cancel)?;
             let sizes = if paths.trim().is_empty() { None } else { self.root_sizes(serial, root, cancel)? };
             for entry in paths.lines().map(|p| p.trim_end_matches('\r')).filter(|p| !p.is_empty()) {
                 if !seen.insert(entry.to_string()) {
@@ -545,6 +552,16 @@ mod tests {
         assert!(!is_child_path(&format!("{CHINA_ROOT}1/c_1/entry.json"), ROOT));
         assert_eq!(quote("a'b"), "'a'\"'\"'b'");
         assert_eq!(parse_devices("List of devices attached\nA device model:X\nB unauthorized\n* daemon\n").len(), 2);
+    }
+
+    #[test]
+    fn entries_are_only_skipped_when_the_download_folder_is_known_to_be_missing() {
+        assert_eq!(
+            entries_command(ROOT),
+            "if [ -d '/sdcard/Android/data/com.bilibili.app.in/download/' ] || [ ! -x /sdcard/Android/data ] \
+             || { [ -e '/sdcard/Android/data/com.bilibili.app.in' ] && [ ! -x '/sdcard/Android/data/com.bilibili.app.in' ]; }; \
+             then find '/sdcard/Android/data/com.bilibili.app.in/download/' -type f -name entry.json; fi"
+        );
     }
 
     #[test]

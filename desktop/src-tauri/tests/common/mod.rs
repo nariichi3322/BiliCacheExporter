@@ -4,7 +4,7 @@
 use bili_core::app::{App, Event};
 use bili_core::log::Logger;
 use bili_core::runner::{strings, Runner};
-use bili_core::scan::{CHINA_ROOT, ROOT};
+use bili_core::scan::{entries_command, CHINA_ROOT, ROOT};
 use bili_core::tools::Fetch;
 use bili_core::{Cancel, Error, Res};
 use std::collections::BTreeMap;
@@ -151,6 +151,8 @@ pub struct Phone {
     pub disconnect_after_pull: Option<String>,
     pub fail_stat: Option<String>,
     pub fail_tool: bool,
+    /// Not unlocked since it started: the shared storage is not there yet.
+    pub locked: bool,
     pub calls: Vec<Vec<String>>,
     pub pulls: Vec<String>,
 }
@@ -196,16 +198,18 @@ impl Phone {
             };
             return Ok(if installed { format!("package:{rest}\n") } else { String::new() });
         }
-        if let Some(rest) = command.strip_prefix("find ") {
-            if let Some(root) = rest.strip_suffix(" -type f -name entry.json") {
-                let root = unquote(root);
-                assert!((root == ROOT && self.package) || (root == CHINA_ROOT && self.china), "scanned an app that is not installed: {root}");
-                let mut lines: Vec<String> = self.files.keys().filter(|k| k.starts_with(&root) && k.ends_with("/entry.json")).cloned().collect();
-                if root == ROOT {
-                    lines.extend(self.extra_entries.clone());
-                }
-                return Ok(lines.join("\n"));
+        if let Some(root) = [ROOT, CHINA_ROOT].into_iter().find(|root| command == entries_command(root)) {
+            assert!((root == ROOT && self.package) || (root == CHINA_ROOT && self.china), "scanned an app that is not installed: {root}");
+            if self.locked {
+                return Err(Error::Failed("find: No such file or directory".into()));
             }
+            let mut lines: Vec<String> = self.files.keys().filter(|k| k.starts_with(root) && k.ends_with("/entry.json")).cloned().collect();
+            if root == ROOT {
+                lines.extend(self.extra_entries.clone());
+            }
+            return Ok(lines.join("\n"));
+        }
+        if let Some(rest) = command.strip_prefix("find ") {
             let stat = rest.strip_suffix(" -type f -exec stat -c '%s %n' {} +");
             // A cache root is passed with its trailing slash, an item folder without one.
             let dir = unquote(stat.or_else(|| rest.strip_suffix(" -type f")).expect("find form")).trim_end_matches('/').to_string();
