@@ -240,6 +240,71 @@ describe('compact list', () => {
     expect(w.findAll('li.row')).toHaveLength(3)
   })
 
+  it('reconnecting after swapping the only phone does not ask for the previous one', async () => {
+    const w = await start()
+    const press = async (text: string) => {
+      await w.findAll('button').find(b => b.text() === text)!.trigger('click')
+      await flushPromises()
+    }
+    await press('連線')
+    await press('重新連線')
+    expect(calls.filter(c => c.cmd === 'connect').map(c => c.args)).toEqual([{ serial: null }, { serial: null }])
+  })
+
+  it('checking tools saves and checks the paths shown, and leaves unsaved folders alone', async () => {
+    handlers.check_tools = () => []
+    const w = await start()
+    await w.findAll('button').find(b => b.text() === '設定')!.trigger('click')
+    await w.get('form [aria-label="ADB（adb.exe）"]').setValue('E:\\adb.exe')
+    await w.get('form [aria-label="輸出資料夾"]').setValue('E:\\New')
+    calls.length = 0
+    await w.findAll('button').find(b => b.text() === '檢查工具')!.trigger('click')
+    await flushPromises()
+    expect(calls.map(c => c.cmd)).toEqual(['save_settings', 'check_tools'])
+    expect((calls[0].args as any).input).toMatchObject({ adb: 'E:\\adb.exe', output: 'D:\\Out' })
+    expect((w.get('form [aria-label="輸出資料夾"]').element as HTMLInputElement).value).toBe('E:\\New')
+  })
+
+  it('a finished tool download keeps folders that were typed but not saved', async () => {
+    handlers.check_tools = () => []
+    handlers.download_tools = () => ({ ...snapshot().settings, Adb: 'tools\\adb\\new.exe' })
+    const w = await start()
+    const press = async (text: string) => {
+      await w.findAll('button').find(b => b.text() === text)!.trigger('click')
+      await flushPromises()
+    }
+    await press('設定')
+    await w.get('form [aria-label="輸出資料夾"]').setValue('E:\\New')
+    await press('下載並設定工具')
+    await press('下載並設定')
+    expect(w.find('[role=dialog]').exists()).toBe(false)
+    expect((w.get('form [aria-label="ADB（adb.exe）"]').element as HTMLInputElement).value).toBe('tools\\adb\\new.exe')
+    expect((w.get('form [aria-label="輸出資料夾"]').element as HTMLInputElement).value).toBe('E:\\New')
+  })
+
+  it('settings the backend refuses while it works cannot be switched', async () => {
+    handlers.check_tools = () => []
+    handlers.export = () => new Promise(() => {})
+    const w = await start(connected)
+    await w.get('.toolbar input[type=checkbox]').setValue(true)
+    await w.get('button.primary').trigger('click')
+    await w.findAll('button').find(b => b.text() === '設定')!.trigger('click')
+    const controls = [...w.findAll('input.switch'), ...w.findAll('.swatch'), w.get('[aria-label="切換淺色模式"]')]
+    expect(controls.length).toBeGreaterThan(4)
+    expect(controls.every(c => c.attributes('disabled') !== undefined)).toBe(true)
+  })
+
+  it('resetting corrupt settings replaces the error with the result', async () => {
+    handlers.check_tools = () => { throw { message: '設定檔損壞，無法讀取', cancelled: false, missing: [] } }
+    handlers.reset_settings = () => snapshot().settings
+    const w = await start({ settingsError: '設定檔損壞，無法讀取' })
+    await w.findAll('button').find(b => b.text() === '設定')!.trigger('click')
+    await flushPromises()
+    await w.findAll('button').find(b => b.text() === '備份並重設')!.trigger('click')
+    await flushPromises()
+    expect(w.get('.notices').text()).toBe('已備份損壞的設定檔並改用預設值。')
+  })
+
   it('toggles and saves the light theme', async () => {
     const w = await start()
     expect(document.documentElement.dataset.theme).toBe('dark')
