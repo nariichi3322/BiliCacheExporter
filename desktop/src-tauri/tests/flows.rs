@@ -401,6 +401,51 @@ fn overlapping_operations_are_refused() {
     worker.join().unwrap().unwrap();
 }
 
+#[test]
+fn closing_the_app_stops_running_work_first() {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+    let dir = tempdir();
+    write_settings(&dir);
+    let mut phone = Phone::one_device();
+    phone.add("1/c_1", "A", &["80"], false);
+    let phone = Arc::new(Mutex::new(phone));
+    let (pulling, stuck) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(true)));
+    let log = Logger::memory();
+    let runner = {
+        let (pulling, stuck) = (pulling.clone(), stuck.clone());
+        let fake = move |exe: &str, args: &[String], cancel: &Cancel, _: &mut dyn FnMut(&str)| {
+            if args.get(2).is_some_and(|a| a == "pull") {
+                pulling.store(true, SeqCst);
+                while stuck.load(SeqCst) || !cancel.is_cancelled() {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                return Some(Err(bili_core::Error::Cancelled));
+            }
+            exe.ends_with("fake-adb.exe").then(|| phone.lock().unwrap().handle(args, cancel))
+        };
+        bili_core::runner::Runner::with_fake(log.clone(), Arc::new(fake))
+    };
+    let app = Arc::new(App::new(dir.clone(), runner, no_network(), Arc::new(|_| {}), None));
+    let generation = app.connect(None).unwrap().generation;
+    let worker = {
+        let app = app.clone();
+        std::thread::spawn(move || app.export(generation, vec![sel(0)]))
+    };
+    while !pulling.load(SeqCst) {
+        std::thread::yield_now();
+    }
+    let gave_up = || log.lines().iter().filter(|l| l.contains("作業未能及時停止")).count();
+    app.shutdown(Duration::from_millis(100));
+    assert!(app.is_busy() && gave_up() == 1, "waiting is limited, and the ADB server is left alone while our client runs");
+    stuck.store(false, SeqCst);
+    app.shutdown(Duration::from_secs(5));
+    assert!(!app.is_busy() && gave_up() == 1);
+    assert_eq!(worker.join().unwrap().unwrap().cancelled, 1);
+    assert!(std::fs::read_dir(dir.join("output").join(".bili-temp")).unwrap().next().is_none(), "temporary files are cleaned up");
+}
+
 // ---------- 03: qualities and non-exportable rows ----------
 
 #[test]

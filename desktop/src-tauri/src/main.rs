@@ -218,9 +218,9 @@ fn main() {
     // A runtime that exists but cannot start (damaged install, policy) gets the same guidance instead of a silent crash.
     match result {
         Ok(app) => app.run(|handle, event| {
-            // The adb server outlives its client and would keep the portable folder in use.
+            // Child processes and the adb server would outlive the window and keep the portable folder in use.
             if let tauri::RunEvent::Exit = event {
-                handle.state::<Shared>().app.stop_own_adb();
+                handle.state::<Shared>().app.shutdown(std::time::Duration::from_secs(5));
             }
         }),
         Err(e) => {

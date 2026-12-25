@@ -496,8 +496,20 @@ impl App {
         Ok(s)
     }
 
-    /// Called when the app exits; see [`tools::stop_own_adb`].
-    pub fn stop_own_adb(&self) {
+    /// Called when the app exits: running work is cancelled, so no FFmpeg or adb process outlives the window and
+    /// its temporary files are cleaned up; then the app's own ADB server stops, see [`tools::stop_own_adb`].
+    pub fn shutdown(&self, wait: std::time::Duration) {
+        let deadline = std::time::Instant::now() + wait;
+        while self.is_busy() {
+            // Repeated, because an operation that is just starting replaces the cancel token.
+            self.cancel();
+            if std::time::Instant::now() >= deadline {
+                // Our adb client may still run, and would be taken for our own server.
+                self.log.log("關閉程式時作業未能及時停止。");
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         tools::stop_own_adb(&self.dir, &self.runner)
     }
 
