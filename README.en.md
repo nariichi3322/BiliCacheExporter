@@ -38,7 +38,7 @@ The app's interface is in Traditional Chinese; the button names below give the C
 
 ## Building from source (developers)
 
-Requires Node.js 24, Rust (rustup stable, MSVC), Visual Studio C++ Build Tools, and a copy of FFmpeg for the tests (with `ffprobe.exe` in the same folder).
+Requires Node.js 24, PowerShell 7 (`pwsh`), Rust (rustup stable, MSVC), Visual Studio C++ Build Tools, and a copy of FFmpeg for the tests (with `ffprobe.exe` in the same folder).
 
 ```powershell
 cd desktop

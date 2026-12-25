@@ -996,10 +996,29 @@ fn cancel_during_cover_stage_leaves_no_output() {
     assert!(std::fs::read_dir(h.dir.join("output").join(".bili-temp")).unwrap().next().is_none());
 }
 
-/// Temp on another volume, e.g. BILI_TEST_OTHER_VOLUME=D:\ (skipped when not set).
+/// Separate volumes: the temp folder needs room for the source, the output folder for the merged and the covered MP4.
 #[test]
+fn temp_and_output_on_different_volumes_need_their_own_space() {
+    const MIB: u64 = 1024 * 1024;
+    let (media, reserve) = (100 * MIB, 64 * MIB);
+    let (output, temp) = (tempdir(), tempdir());
+    let enough = |temp_free: u64, output_free: u64| {
+        let temp_volume = temp.clone();
+        let space = move |path: &Path| Ok(if path.starts_with(&temp_volume) { ("T:\\".to_string(), temp_free) } else { ("O:\\".to_string(), output_free) });
+        let storage = Storage::with_space(&tempdir(), Logger::memory(), Box::new(space)).unwrap();
+        let result = storage.create_job(&output.to_string_lossy(), &temp.to_string_lossy(), media).map(|_| ());
+        result.map_err(|e| assert!(e.to_string().contains("空間不足"), "{e}")).is_ok()
+    };
+    assert!(enough(media + reserve, 2 * media + reserve));
+    assert!(!enough(media + reserve - 1, 2 * media + reserve));
+    assert!(!enough(media + reserve, 2 * media + reserve - 1));
+}
+
+/// The same with a real second volume: set BILI_TEST_OTHER_VOLUME, e.g. to D:\, and run with `--ignored`.
+#[test]
+#[ignore = "needs BILI_TEST_OTHER_VOLUME"]
 fn temp_on_another_volume() {
-    let Ok(volume) = std::env::var("BILI_TEST_OTHER_VOLUME") else { return };
+    let volume = std::env::var("BILI_TEST_OTHER_VOLUME").expect("set BILI_TEST_OTHER_VOLUME to another drive");
     let mut phone = Phone::one_device();
     let remote = phone.add("1/c_1", "跨磁碟", &["80"], true);
     let shared = std::sync::Arc::new(std::sync::Mutex::new(phone));

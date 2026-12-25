@@ -49,8 +49,9 @@ jobs:
           $npm = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
           $lock = Get-Content desktop/package-lock.json -Raw | ConvertFrom-Json -AsHashtable
           $cargo = (Select-String -Path desktop/src-tauri/Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches.Groups[1].Value
-          $all = @($tauri, $npm, $lock['version'], $lock['packages']['']['version'], $cargo)
-          if (@($all | Where-Object { $_ -ne $tauri }).Count -or !$tauri) { throw "Versions differ: tauri.conf.json, package.json, package-lock.json (x2), Cargo.toml = $($all -join ', ')" }
+          $cargoLock = (Select-String -Path desktop/src-tauri/Cargo.lock -Pattern '^name = "bili-cache-exporter"' -Context 0, 1).Context.PostContext[0] -replace '^version = "(.+)"$', '$1'
+          $all = @($tauri, $npm, $lock['version'], $lock['packages']['']['version'], $cargo, $cargoLock)
+          if (@($all | Where-Object { $_ -ne $tauri }).Count -or !$tauri) { throw "Versions differ: tauri.conf.json, package.json, package-lock.json (x2), Cargo.toml, Cargo.lock = $($all -join ', ')" }
           if (!(Select-String -Path desktop/src-tauri/src/tools.rs -SimpleMatch $env:FFMPEG_SHA256 -Quiet)) { throw 'FFMPEG_URL/FFMPEG_SHA256 here must match the FFmpeg package in tools.rs' }
           $tagged = [bool](git ls-remote --tags origin "refs/tags/v$tauri")
           $release = '${{ github.event_name }}' -eq 'push' -and !$tagged
