@@ -410,6 +410,21 @@ describe('compact list', () => {
     expect(calls.find(c => c.cmd === 'open_url')!.args).toEqual({ kind: 'project' })
   })
 
+  it('the main page shows the saved output folder, not an unsaved edit from the settings', async () => {
+    handlers.check_tools = () => []
+    const w = await start()
+    await w.findAll('button').find(b => b.text() === '設定')!.trigger('click')
+    await w.get('form [aria-label="輸出資料夾"]').setValue('E:\\New')
+    await w.findAll('button').find(b => b.text() === '返回影片')!.trigger('click')
+    expect((w.get('[aria-label="輸出資料夾"]').element as HTMLInputElement).value).toBe('D:\\Out')
+    await w.findAll('button').find(b => b.text() === '設定')!.trigger('click')
+    await w.get('form [aria-label="輸出資料夾"]').setValue('E:\\New')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    await w.findAll('button').find(b => b.text() === '返回影片')!.trigger('click')
+    expect((w.get('[aria-label="輸出資料夾"]').element as HTMLInputElement).value).toBe('E:\\New')
+  })
+
   it('empty phone list offers rescan; scanning offers cancel', async () => {
     let finish!: (v: unknown) => void
     handlers.connect = () => new Promise(r => { finish = r })
