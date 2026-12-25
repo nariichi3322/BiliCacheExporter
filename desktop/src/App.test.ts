@@ -440,6 +440,39 @@ describe('compact list', () => {
     finish({ ...connected, items: [] })
   })
 
+  it('rows of a running scan start without the previous choices, selection and results', async () => {
+    const two = item(0, { variants: [variant('80'), variant('116')], autoVariant: null, needsChoice: true })
+    const w = await start({ ...connected, items: [two, item(1)] })
+    await w.get('li.row select').setValue('1')
+    await w.get('.toolbar input[type=checkbox]').setValue(true)
+    handlers.export = () => {
+      emit({ type: 'result', result: { id: 1, outcome: 'success', message: '', detail: '', path: 'D:\\Out\\影片 1.mp4' } })
+      return { total: 2, successful: 2, partial: 0, failed: 0, cancelled: 0, notStarted: 0 }
+    }
+    await w.get('button.primary').trigger('click')
+    await flushPromises()
+    handlers.snapshot = () => snapshot({ ...connected, items: [two, item(1)] })
+    handlers.scan = () => { throw { message: '缺少必要工具：ADB', cancelled: false, missing: [] } }
+    await w.findAll('button').find(b => b.text() === '重新掃描')!.trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('影片 1.mp4')
+    expect(w.text()).toContain('已選 2 部')
+    let finish!: (v: unknown) => void
+    handlers.scan = () => new Promise(r => { finish = r })
+    await w.findAll('button').find(b => b.text() === '重新掃描')!.trigger('click')
+    // The first app's copy arrives with one version; the second app's merges into it later.
+    emit({ type: 'item', item: item(0) })
+    emit({ type: 'item', item: item(1, { title: '另一部' }) })
+    await flushPromises()
+    const rows = w.findAll('li.row')
+    expect(rows).toHaveLength(2)
+    expect(rows.some(r => (r.get('input').element as HTMLInputElement).checked)).toBe(false)
+    expect(w.text()).not.toContain('影片 1.mp4')
+    expect(w.text()).not.toContain('匯出完成')
+    expect(w.findAll('button').some(b => b.text() === '取消')).toBe(true)
+    finish({ ...connected, items: [two, item(1)], generation: 2 })
+  })
+
   it('quality menu shows the automatically chosen version', async () => {
     handlers.connect = () => ({ ...connected, items: [item(0, { variants: [variant('80'), variant('64', '缺少 video.m4s 或 audio.m4s')], autoVariant: 0 })] })
     const w = await start()

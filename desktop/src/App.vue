@@ -53,11 +53,13 @@ watch(accent, a => { document.documentElement.dataset.accent = a }, { immediate:
 const accents = [['blue', '藍色', '#0078d4'], ['pink', 'B 站粉', '#c82b62'], ['green', '綠色', '#187a4c'], ['purple', '紫色', '#6e48e5'], ['orange', '橘色', '#bf420c'], ['teal', '青色', '#0f7c80']] as const
 
 function variantOf(item: CacheItem): number | null {
-  return s.choices[item.id] ?? item.autoVariant ?? null
+  const v = s.choices[item.id] ?? item.autoVariant ?? null
+  // During a scan a row can arrive with fewer versions than it will end up with.
+  return v !== null && item.variants[v] ? v : null
 }
 function exportable(item: CacheItem) {
   const v = variantOf(item)
-  return !item.issue && v !== null && !item.variants[v]?.issue
+  return !item.issue && v !== null && !item.variants[v].issue
 }
 function reason(item: CacheItem) {
   if (item.issue) return item.issue
@@ -97,15 +99,16 @@ function choose(item: CacheItem, value: string) {
   if (!exportable(item)) toggle(item, false)
 }
 
+// A new list never carries selections or results from the previous device or scan.
+function clearChoices() {
+  s.selected = new Set()
+  s.choices = {}
+  s.danmaku = {}
+  s.results = {}
+  s.summary = null
+}
 function apply(snapshot: { devices: Device[]; serial: string | null; items: CacheItem[]; generation: number }) {
-  if (snapshot.generation !== s.generation) {
-    // A new list never carries selections or results from the previous device or scan.
-    s.selected = new Set()
-    s.choices = {}
-    s.danmaku = {}
-    s.results = {}
-    s.summary = null
-  }
+  if (snapshot.generation !== s.generation) clearChoices()
   s.devices = snapshot.devices
   s.serial = snapshot.serial
   s.items = snapshot.items
@@ -196,6 +199,7 @@ function onEvent(e: AppEvent) {
     case 'item':
       // A row is re-sent when the other app's copy of the same video merges into it.
       if (scanning.value) {
+        if (!s.items.length) clearChoices()
         const i = s.items.findIndex(x => x.id === e.item.id)
         if (i >= 0) s.items[i] = e.item
         else s.items.push(e.item)
