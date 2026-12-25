@@ -405,8 +405,8 @@ function manualTools() {
 
 const recover = () => run('recover', async () => {
   const [cleaned, kept] = await api.recoverJobs()
-  s.recoverable = 0
-  s.notice = `已清理 ${cleaned} 個殘留暫存${kept ? `；${kept} 個無法確認歸屬，已保留（詳見記錄）` : ''}。`
+  s.recoverable = kept
+  s.notice = `已清理 ${cleaned} 個殘留暫存${kept ? `；${kept} 個目前無法清理，已保留（詳見記錄）` : ''}。`
 })
 
 async function openFolder(kind: 'log' | 'output') {
