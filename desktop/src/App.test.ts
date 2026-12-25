@@ -97,6 +97,57 @@ describe('compact list', () => {
     expect(fresh.text()).not.toContain('同名影片')
   })
 
+  it('changing the output folder updates the hints and keeps the selection', async () => {
+    const w = await start({ ...connected, items: [item(0, { exported: true }), item(1)] })
+    await w.get('[aria-label="選取 影片 1"]').setValue(true)
+    handlers.update_exported = () => [false, true]
+    const field = w.get('[aria-label="輸出資料夾"]')
+    await field.setValue('E:\\New')
+    await field.trigger('change')
+    await flushPromises()
+    const [first, second] = w.findAll('li.row')
+    expect(first.text()).not.toContain('同名影片')
+    expect(second.text()).toContain('同名影片')
+    expect((second.get('input').element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('a saved folder counts at once, while the hints are still being looked up', async () => {
+    handlers.update_exported = () => new Promise(() => {})
+    const w = await start({ ...connected, items: [item(0), item(1)] })
+    const field = w.get('[aria-label="輸出資料夾"]')
+    await field.setValue('E:\\Slow')
+    await field.trigger('change')
+    await flushPromises()
+    await w.get('[aria-label="切換淺色模式"]').trigger('click')
+    await flushPromises()
+    expect((calls.filter(c => c.cmd === 'save_settings').pop()!.args as any).input).toMatchObject({ theme: 'light', output: 'E:\\Slow' })
+  })
+
+  it('a refused output folder stops the export instead of using the previous folder', async () => {
+    const save = handlers.save_settings
+    handlers.save_settings = (args: any) => {
+      if (args.input.output === 'exports') throw { message: '輸出與暫存資料夾請填完整路徑', cancelled: false, missing: [] }
+      return save(args)
+    }
+    handlers.export = () => ({ total: 1, successful: 1, partial: 0, failed: 0, cancelled: 0, notStarted: 0 })
+    const w = await start({ ...connected, items: [item(0)] })
+    await w.get('[aria-label="選取 影片 0"]').setValue(true)
+    const field = w.get('[aria-label="輸出資料夾"]')
+    await field.setValue('exports')
+    await field.trigger('change')
+    await w.get('button.primary').trigger('click')
+    await flushPromises()
+    expect(calls.some(c => c.cmd === 'export')).toBe(false)
+    expect(w.get('[role=alert]').text()).toContain('請填完整路徑')
+    calls.length = 0
+    await field.setValue('E:\\New')
+    await field.trigger('change')
+    await w.get('button.primary').trigger('click')
+    await flushPromises()
+    expect(w.find('[role=alert]').exists()).toBe(false)
+    expect(calls.map(c => c.cmd).filter(c => c !== 'update_exported')).toEqual(['save_settings', 'export'])
+  })
+
   it('only shows the danmaku count and unchecked export box for rows with danmaku', async () => {
     const w = await start({ ...connected, items: [item(0, { danmaku: 60, hasCover: false }), item(1)] })
     const [withDanmaku, withoutDanmaku] = w.findAll('li.row')
