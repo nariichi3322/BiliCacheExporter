@@ -160,7 +160,8 @@ async function run(phase: Phase, task: () => Promise<void>) {
 
 const connect = () => run('connect', async () => {
   s.items = []
-  const result = await api.connect(s.chosenSerial || null)
+  // Without a visible choice the backend takes the attached phone, which may not be the previous one.
+  const result = await api.connect(s.devices.length > 1 ? s.chosenSerial || null : null)
   apply(result)
   if (!result.serial) s.notice = `找到 ${result.devices.length} 部裝置，請選擇要讀取的手機後再按連線。`
   else s.notice = scanNotice(result.items)
@@ -358,6 +359,21 @@ async function saveOutput() {
     fail(e)
   }
 }
+// Takes over the saved tool paths; folders typed into the form but not saved yet stay.
+function adoptTools(saved: Settings) {
+  s.settings = saved
+  Object.assign(draft, { adb: saved.Adb, ffmpeg: saved.Ffmpeg, ffprobe: saved.Ffprobe })
+}
+// The backend checks saved paths, so the ones shown in the form are saved first.
+async function checkDraftTools() {
+  s.error = ''
+  try {
+    adoptTools(await api.saveSettings({ ...currentInput(), adb: draft.adb, ffmpeg: draft.ffmpeg, ffprobe: draft.ffprobe }))
+  } catch (e) {
+    return fail(e)
+  }
+  await checkTools()
+}
 let toolCheck = 0
 async function checkTools() {
   // An older check finishing late must not overwrite the result for newer settings.
@@ -370,6 +386,7 @@ async function checkTools() {
   }
 }
 async function resetSettings() {
+  s.error = ''
   try {
     s.settings = await api.resetSettings()
     s.settingsError = null
@@ -399,8 +416,7 @@ async function download() {
   s.downloadError = ''
   await run('download', async () => {
     try {
-      s.settings = await api.downloadTools(names)
-      loadDraft()
+      adoptTools(await api.downloadTools(names))
       s.toolDialog = null
       s.notice = '工具已下載、驗證並設定完成。'
       await checkTools()
@@ -410,8 +426,7 @@ async function download() {
       // Tools are enabled one by one: an earlier one may already be saved, and the next save must not undo it.
       const saved = await api.snapshot().then(snap => snap.settings, () => null)
       if (saved) {
-        s.settings = saved
-        Object.assign(draft, { adb: saved.Adb, ffmpeg: saved.Ffmpeg, ffprobe: saved.Ffprobe })
+        adoptTools(saved)
         await checkTools()
       }
     }
@@ -538,7 +553,7 @@ onMounted(async () => {
 
         <div class="rail-bottom">
           <div class="rail-nav">
-            <button class="nav-btn" :aria-label="theme === 'dark' ? '切換淺色模式' : '切換深色模式'" :disabled="!s.settings || blocked" @click="setTheme(theme === 'dark')">
+            <button class="nav-btn" :aria-label="theme === 'dark' ? '切換淺色模式' : '切換深色模式'" :disabled="!s.settings || busy || blocked" @click="setTheme(theme === 'dark')">
               <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
               <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
               <span>{{ theme === 'dark' ? '淺色模式' : '深色模式' }}</span>
@@ -588,12 +603,12 @@ onMounted(async () => {
               <div class="group-card">
                 <label class="setting setting-row">
                   <span>淺色模式</span>
-                  <input class="switch" type="checkbox" :checked="theme === 'light'" :disabled="blocked" @change="setTheme(($event.target as HTMLInputElement).checked)" />
+                  <input class="switch" type="checkbox" :checked="theme === 'light'" :disabled="busy || blocked" @change="setTheme(($event.target as HTMLInputElement).checked)" />
                 </label>
                 <div class="setting setting-row">
                   <span id="accent-label">主色</span>
                   <span class="swatches" role="radiogroup" aria-labelledby="accent-label">
-                    <button v-for="a in accents" :key="a[0]" class="swatch" role="radio" :aria-checked="accent === a[0]" :aria-label="a[1]" :title="a[1]" :style="{ background: a[2] }" :disabled="blocked" @click="setAccent(a[0])"></button>
+                    <button v-for="a in accents" :key="a[0]" class="swatch" role="radio" :aria-checked="accent === a[0]" :aria-label="a[1]" :title="a[1]" :style="{ background: a[2] }" :disabled="busy || blocked" @click="setAccent(a[0])"></button>
                   </span>
                 </div>
               </div>
@@ -618,7 +633,7 @@ onMounted(async () => {
                   <small>工具只在你按下載時取得，不會在啟動時自動更新。相對路徑以程式資料夾為準。沒有設定檔時，會先從程式資料夾、再從 PATH 自動帶入。</small>
                   <span class="actions">
                     <button type="button" :disabled="busy || blocked" @click="openTools([])">下載並設定工具</button>
-                    <button type="button" :disabled="busy || blocked" @click="checkTools">檢查工具</button>
+                    <button type="button" :disabled="busy || blocked" @click="checkDraftTools">檢查工具</button>
                     <button type="submit" class="primary" :disabled="busy || blocked">儲存設定</button>
                   </span>
                 </div>
@@ -655,7 +670,7 @@ onMounted(async () => {
               <div class="group-card">
                 <label class="setting setting-row">
                   <span>啟動時檢查更新</span>
-                  <input class="switch" type="checkbox" :checked="s.settings?.CheckUpdates ?? true" :disabled="blocked" @change="setCheckUpdates(($event.target as HTMLInputElement).checked)" />
+                  <input class="switch" type="checkbox" :checked="s.settings?.CheckUpdates ?? true" :disabled="busy || blocked" @change="setCheckUpdates(($event.target as HTMLInputElement).checked)" />
                 </label>
                 <div class="setting setting-row">
                   <span>目前版本 {{ s.version.split('+')[0] }}<span v-if="s.updateResult" class="muted" role="status"> · {{ s.updateResult }}</span></span>
