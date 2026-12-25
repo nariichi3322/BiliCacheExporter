@@ -107,6 +107,8 @@ jobs:
         shell: pwsh
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0 # the notes step looks up the merge that set this version
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -165,8 +167,11 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'release'
           $assets = (Join-Path $out 'BiliCacheExporter-win-x64.zip'), (Join-Path $out 'SHA256.txt'), (Join-Path $out 'BiliCacheExporter-win-x64.zip.sig')
           $sha = "SHA-256: ``$((Get-Content (Join-Path $out 'SHA256.txt')).Split(' ')[0])``"
-          # Notes are the merged PR's "## Release notes" section, else its whole body; a direct push (no PR) falls back to generated notes.
-          $body = (gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/pulls" --jq '.[0].body // ""') -join "`n"
+          # The PR that set this version: when its own run failed or was replaced, a later merge publishes it.
+          $merge = git log --first-parent -1 '-Gversion.:' --format=%H -- desktop/src-tauri/tauri.conf.json
+          if ($LASTEXITCODE -or !$merge) { throw 'Looking up the merge that set this version failed' }
+          # Notes are that PR's "## Release notes" section, else its whole body; a direct push (no PR) falls back to generated notes.
+          $body = (gh api "repos/$env:GITHUB_REPOSITORY/commits/$merge/pulls" --jq '.[0].body // ""') -join "`n"
           if ($LASTEXITCODE) { throw 'Looking up the merged PR failed' }
           if ($body -match '(?ms)^## Release notes[ \t]*\r?$(.*?)(?=^## |\z)') { $body = $Matches[1] }
           if ($body.Trim()) {
